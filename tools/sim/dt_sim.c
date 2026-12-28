@@ -700,6 +700,13 @@ static int dt_sim_v2(void) {
     dt_screen_build(&M); dt_gfx_render(0, DT_H, spi_buffer, SPI_BUFFER_SIZE, dt_flush);
     shot(hz[i].name); expect(hz[i].name, !dt_gfx_overflow());
   }
+  // The dip on the target with the SWR there still over 2:1 (#457): CHECK MATCH and its two short
+  // lines in the 30 px row, drawn straight from the model
+  dt_go(V_CHECK, 0); dt_render();
+  M.flags = (M.flags | DTM_VALID) & ~(DTM_OPEN | DTM_FLAT | DTM_DIP_BELOW | DTM_DIP_ABOVE); M.uncal = 0; M.cal = 1;
+  M.swr = M.t_swr = 3.0f; M.t_r = 150.0f; M.t_x = 0; M.f_dip = M.target; M.stars = dt_stars(3.0f);
+  dt_screen_build(&M); dt_gfx_render(0, DT_H, spi_buffer, SPI_BUFFER_SIZE, dt_flush);
+  shot("v2_28_check_on_target_high"); expect("2.8\": CHECK MATCH and its two lines fit", !dt_gfx_overflow());
   // The help tap reaches a long title's "?", past the middle of the bar, and stops at the title's cell
   sim_vbat = -1;                                   // the V2_2 has no battery cell
   for (int b = 0; b < DT_BAND_COUNT; b++)          // a short band name: the whole title shows
@@ -935,6 +942,13 @@ static int dt_sim_fv2(void) {
   snap("fv2_check_high_no_dip");
   res[0] = (typeof(res[0])){14.175e6, 52, 12}; loop_once(); loop_once();
 #endif
+  // The dip on the target, but the SWR there is still over 2:1: CHECK MATCH, not ON TARGET (#457)
+  res[0] = (typeof(res[0])){14.175e6, 150, 12}; loop_once(); loop_once(); dt_build_model();
+  expect("a dip on the target whose SWR is over 2:1 and under 10:1",
+         (M.flags & DTM_VALID) && !(M.flags & (DTM_OPEN | DTM_FLAT | DTM_DIP_BELOW | DTM_DIP_ABOVE)) && !M.uncal
+         && fabs((double)M.f_dip - (double)M.target) < 0.003 * (double)M.target && M.t_swr > 2.0f && M.t_swr < 9.995f);
+  snap("fv2_check_on_target_high");
+  res[0] = (typeof(res[0])){14.175e6, 52, 12}; loop_once(); loop_once();
 
   printf("23cm on the 1 to 3 GHz calibration\n");
   res[0] = (typeof(res[0])){1270.0e6, 55, 20};
@@ -1689,6 +1703,15 @@ int main(int argc, char **argv) {
          (M.flags & DTM_VALID) && !(M.flags & (DTM_OPEN | DTM_FLAT | DTM_DIP_BELOW | DTM_DIP_ABOVE)) && M.swr >= 10.0f);
   expect("it fits", !dt_gfx_overflow()); shot("check_high_no_dip");
 #endif
+  printf("6d. The dip is on the target, but the SWR there is still high: CHECK MATCH, not ON TARGET (#457)\n");
+  { freq_t t0 = dt_target_freq;
+    attached = PART_ANTENNA; res[0] = (typeof(res[0])){14.175e6, 150, 12};   // resonant on the target, but 3:1 at best
+    dt_target_freq = 14175000; loop_once(); dt_build_model(); dt_render();
+    expect("a dip on the target whose SWR is over 2:1 and under 10:1",
+           (M.flags & DTM_VALID) && !(M.flags & (DTM_OPEN | DTM_FLAT | DTM_DIP_BELOW | DTM_DIP_ABOVE)) && !M.uncal
+           && fabs((double)M.f_dip - 14.175e6) < 0.003 * 14.175e6 && M.t_swr > 2.0f && M.t_swr < 9.995f);
+    expect("it fits", !dt_gfx_overflow()); shot("check_on_target_high");
+    dt_target_freq = t0; }
   attached = PART_ANTENNA; res[0] = (typeof(res[0])){14.05e6, 60, 12};
 
   printf("7. Multi-band scan: fan dipole on 40/20/15m\n");
