@@ -191,6 +191,100 @@ static void test_presets(void) {
   puts("Catalog v1 migration, editable LMR presets and reset passed");
 }
 
+static void profiles(void) {
+  dt_go(V_CAL_SETUP, 0); row(LMR_CAL_ROW);
+  assert(U.view == V_LMR && L.cal && L.page == LMR_LIST);
+}
+static void new_profile(int i, const char *name, const char *lo, const char *hi) {
+  profiles(); row(i); type_name(name);
+  number(1, lo); number(2, hi);
+  snap("cal-edit.ppm");
+  dt_key(1);
+  assert(U.view == V_CAL_STEP && !U.cal_step);
+}
+// A bridge with 0.02 directivity and 0.8 reflection tracking.
+static void osl(void) {
+  s11 = (cf_t){0.82f, 0}; dt_key(1); assert(U.cal_step == 1);
+  s11.re = -0.78f; dt_key(1); assert(U.cal_step == 2);
+  s11.re = 0.02f; dt_key(1);
+}
+static void test_profiles(void) {
+  dt_band = -1;
+  new_profile(0, "SHOP", "450", "512");
+  rf_ok = false; dt_key(1);
+  assert(U.cal_step == 0 && U.cal_warn == 6);
+  rf_ok = true;
+  osl();
+  assert(U.cal_step == 3 && !U.cal_save_bad && !(cal_status & CALSTAT_ET));
+  snap("thru.ppm");
+  s21 = (cf_t){0, 0}; dt_key(1);
+  assert(U.cal_warn == 6 && !(cal_status & CALSTAT_ET));
+  s21 = (cf_t){0.5f, 0}; dt_key(1);
+  assert(U.view == V_CAL_DONE && (cal_status & CALSTAT_ET) && !U.cal_save_bad);
+  snap("cal-done.ppm");
+  lmr_profiles_load();
+  const properties_t *p = get_properties(SAVEAREA_MAX);
+  assert(p && p->_cal_frequency0 == 450000000 && p->_cal_frequency1 == 512000000);
+  assert(!strcmp(dt_slot_name(SAVEAREA_MAX), "SHOP"));
+  profiles(); snap("profiles.ppm"); row(0); snap("cal-use.ppm"); dt_key(3);
+  assert(lmr_manual == SAVEAREA_MAX && lmr_loaded == lmr_manual);
+  for (int i = -1; i <= 1; i++) {
+    s11 = (cf_t){0.02f + i * 0.8f, 0};
+    assert(sweep(false));
+    assert(fabsf(measured[0][100][0] - i) < 1e-5f);
+    float s, r, x;
+    dt_at_freq(480000000, &s, &r, &x);
+    if (i == 0) assert(fabsf(r - 50) < 0.001f && fabsf(s - 1) < 1e-5f && fabsf(x) < 1e-5f);
+    else assert(s > 1000);
+  }
+  assert(dt_tune_set(449999999) == -1 && !dt_cal_ok());
+  assert(dt_tune_set(450000000) == SAVEAREA_MAX && dt_cal_ok());
+  assert(dt_tune_set(512000000) == SAVEAREA_MAX && dt_cal_ok());
+  assert(dt_tune_set(512000001) == -1 && !dt_cal_ok());
+  assert(!load_properties(SAVEAREA_MAX));
+  set_sweep_frequency(ST_STOP, 512000001);
+  assert(!sweep(false) && !dt_cal_ok());
+  assert(!load_properties(SAVEAREA_MAX));
+  strcpy(lmr_pending, "OTHER");
+  for (int i = 0; i < 4; i++) {
+    fail_after = i;
+    assert(caldata_save(SAVEAREA_MAX) != 0);
+    lmr_profiles_load();
+    assert(!strcmp(dt_slot_name(SAVEAREA_MAX), "SHOP"));
+  }
+  fail_after = -1;
+  // A valid checksum cannot make invalid terms, point counts or grid limits usable.
+  cal_data[ETERM_ER][0][0] = NAN;
+  assert(caldata_save(7) != 0);
+  assert(!load_properties(6)); cal_sweep_points = 0;
+  assert(caldata_save(7) != 0);
+  assert(!load_properties(6)); cal_frequency1 = cal_frequency0;
+  assert(caldata_save(7) != 0);
+  assert(!load_properties(6)); cal_status &= ~CALSTAT_ER;
+  assert(caldata_save(7) != 0);
+  assert(!load_properties(6));
+  for (int i = 1; i < LMR_PROFILES; i++) {
+    snprintf(lmr_pending, sizeof lmr_pending, "CAL%u", i);
+    assert(!caldata_save(i + SAVEAREA_MAX));
+  }
+  assert(caldata_save(LMR_SLOT_COUNT) != 0);
+  for (int i = 1; i < LMR_PROFILES; i++) assert(lmr_save_profile(i + SAVEAREA_MAX, NULL));
+  lmr_profiles_load(); assert(!get_properties(7));
+  profiles(); row(0); dt_key(2); assert(L.page == LMR_REPLACE);
+  dt_key(1); dt_back(); assert(get_properties(6) == p);
+  new_profile(1, "TEST", "400", "460"); osl(); dt_key(0);
+  assert(get_properties(7) && !(get_properties(7)->_cal_status & CALSTAT_ET));
+  profiles(); dt_key(1); assert(L.first == LMR_PAGE); row(7);
+  assert(L.id == 15); dt_key(0); dt_key(1); assert(L.first == -SAVEAREA_MAX);
+  dt_build_model(); assert(M.n_items == 6); dt_key(1); assert(!L.first);
+  profiles(); row(1); type_name("REPLACED"); dt_key(1); dt_key(1); osl(); dt_key(0);
+  assert(!strcmp(dt_slot_name(7), "REPLACED"));
+  profiles(); row(1); dt_key(1); assert(L.page == LMR_DELETE); dt_key(1);
+  lmr_profiles_load();
+  assert(!get_properties(7) && get_properties(6));
+  puts("Named OSL, THRU, synthetic standards, manual recall, bounds, failed reads, replace and delete passed");
+}
+
 int main(void) {
   bank = mmap((void *)FLASH2_BASE, FLASH2_SIZE, PROT_READ | PROT_WRITE,
               MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
@@ -199,6 +293,7 @@ int main(void) {
   test_store();
   test_bands();
   test_presets();
+  test_profiles();
   puts("F V2 Rev.D LMR ALL PASSED");
   return 0;
 }

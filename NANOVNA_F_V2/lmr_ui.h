@@ -4,9 +4,10 @@
 #define LMR_RADIO (LMR_GROUP + 1)
 #define LMR_GROUP_COUNT (LMR_RADIO + 1)
 #define LMR_KP 4
-enum { LMR_LIST, LMR_EDIT, LMR_TYPE, LMR_DELETE };
+enum { LMR_LIST, LMR_EDIT, LMR_TYPE, LMR_DELETE, LMR_REPLACE };
 static struct {
   int page, first, id;
+  bool cal;
   lmr_band_t draft;
   char typing[LMR_NAME + 1];
   const char *error;
@@ -20,12 +21,14 @@ static void lmr_go(int page, int sel) {
   dt_go(V_LMR, sel);
 }
 static void lmr_list(int first) {
+  L.cal = false;
   L.first = first;
   lmr_go(LMR_LIST, 0);
 }
 static int lmr_rows(void) {
   if (L.page == LMR_EDIT) return 4;
   if (L.page != LMR_LIST) return 0;
+  if (L.cal) return L.first < 0 ? SAVEAREA_MAX : LMR_PAGE;
   if (L.first == LMR_CUSTOM) return LMR_PRESETS;
   int n = LMR_CUSTOM - L.first;
   return n < LMR_PAGE ? n : LMR_PAGE;
@@ -40,10 +43,13 @@ static char *lmr_mhz(char *s, freq_t f) {
   *p = 0;
   return p;
 }
+#include "lmr_cal_ui.h"
+
 static void lmr_model(void) {
   static char values[DT_LIST_MAX][32];
   M.screen = DT_SCR_LIST;
   M.n_items = lmr_rows();
+  if (L.cal && L.page != LMR_TYPE) { lmr_profile_model(); return; }
   M.title = "CUSTOM BANDS";
   if (L.page == LMR_LIST) {
     M.title = L.first == LMR_CUSTOM ? "LMR BANDS" : L.first ? "CUSTOM BANDS  2/2" : "CUSTOM BANDS  1/2";
@@ -94,6 +100,8 @@ static void lmr_model(void) {
 }
 
 static void lmr_select(void) {
+  if (L.cal && L.page == LMR_LIST) { lmr_profile_select(); return; }
+  if (L.cal && L.page == LMR_EDIT && (U.sel == 3 || L.id < 0)) return;
   if (L.page == LMR_LIST && U.sel < lmr_rows()) {
     L.id = L.first + U.sel;
     L.draft = lmr_book.band[L.id];
@@ -142,6 +150,7 @@ static void lmr_save(void) {
 }
 static void lmr_key(int k) {
   U.dirty = true;
+  if (L.cal && L.page != LMR_TYPE) { lmr_profile_key(k); return; }
   if (L.page == LMR_LIST) {
     if (!k) dt_go(V_GROUPS, L.first == LMR_CUSTOM ? LMR_RADIO : LMR_GROUP);
     else if (k == 1 && L.first != LMR_CUSTOM) lmr_list(L.first ? 0 : LMR_PAGE);

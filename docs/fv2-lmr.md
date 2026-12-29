@@ -43,3 +43,24 @@ editor. SAVE confirms them. They have separate slots from Custom Bands.
 
 Catalog v2 reads the 16-entry development v1 format in RAM and adds the
 nine defaults. The next explicit save writes v2 to the inactive sector.
+
+## Cal Profiles
+
+Open Calibrate > Cal Profiles. PAGE cycles through two pages of eight
+named slots and the six original 2.0 slots. The latter are read-only in
+this manager. Classic Calibrate still manages its own slots. Select an
+empty row, name it and enter any valid start and stop, independent of the
+current band. START guides OPEN, SHORT and 50 ohm LOAD. Completing LOAD
+commits an S11 profile. Connect the ports for THRU to enable S21, or SKIP.
+RECAL replaces a profile after confirmation and a successful OSL save.
+DELETE requires confirmation. USE selects a compatible stored profile
+until AUTO, a new calibration or restart. Profiles assume the same cables,
+adapters and reference plane. Firmware cannot check those for you.
+
+0x0808E000 through 0x080CDFFF holds 16 pairs of 8 KiB. Each copy includes
+a name, a native 201-point single-precision record and the versioned header.
+Delete commits an empty copy. A failed replacement leaves the previous
+committed copy available. This redundancy applies to named storage only.
+The six 2.0 slots stay in place, checked against their original checksum,
+solved flags, frequency grid and finite terms. No write-back is needed.
+No calibration with invalid tracking or missing standards can be recalled.

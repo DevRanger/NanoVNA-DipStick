@@ -1094,7 +1094,7 @@ static void build_cal_step(const dt_model_t *m) {
     dt_rect(35, y + 31, 2, 2, T->bg);
     const char *msg = NULL;
     int warn = m->cal_warn;
-#ifdef DT_DEEPVNA
+#if defined(DT_DEEPVNA) || defined(DT_LMR)
     if (warn == 6 || warn == 7) {
       dt_text(60, y + 12, &dt_font_big, T->warn, DT_LEFT, warn == 6 ? "Measurement failed" : "Invalid calibration");
       msg = warn == 6 ? "Check the connection and measure again." : "Redo OPEN and repeat all three steps.";
@@ -1146,7 +1146,10 @@ static void build_cal_done(const dt_model_t *m) {
     dt_rect(39, 50, 6, 18, T->warn);           // drawn "!" (the title font has no '!')
     dt_rect(39, 73, 6, 6, T->warn);
     dt_text(80, 40, &dt_font_title, T->warn, DT_LEFT, "Not saved");
-#ifdef DT_DEEPVNA
+#ifdef DT_LMR
+    wrap(18, 112, DT_W - 36, &dt_font_body, T->para,
+         "Write or verification failed. Calibration is off. Check the saved profiles before trying again.", 18);
+#elif defined(DT_DEEPVNA)
     dt_text(80, 76, &dt_font_small, T->muted, DT_LEFT, "Flash write or verify failed");
     wrap(18, 112, DT_W - 36, &dt_font_body, T->para,
          "Previous session restored. A pending journal may need recovery. REDO to retry calibration.", 18);
@@ -1206,9 +1209,14 @@ static void build_cal_done(const dt_model_t *m) {
          "It is rough: its points are 5 MHz apart. For accurate readings, calibrate the range or the band as well.", 18);
   else
 #endif
+#ifdef DT_LMR
+  wrap(18, y, DT_W - 36, &dt_font_body, T->para,
+       "Check the active profile on the measurement screen. Recalibrate after changing cables or adapters.", 18);
+#else
   wrap(18, y, DT_W - 36, &dt_font_body, T->para, DT_SMALL
        ? "Every band preset in this range now uses it."
        : "Every band preset in this range now uses this calibration. Redo it only if you change cables or adapters.", 18);
+#endif
   soft_keys(m);
 }
 

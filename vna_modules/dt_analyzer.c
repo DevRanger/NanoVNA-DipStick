@@ -465,6 +465,9 @@ static int dt_cal_rank(const properties_t *p) {
 // could not be fixed by calibrating again (issue #95). Within the same origin the narrowest
 // range wins, so "This band only" still beats a whole-range calibration.
 static int dt_find_cal_slot(freq_t lo, freq_t hi) {
+#ifdef DT_LMR
+  if (lmr_covers(get_properties(lmr_manual), lo, hi, false)) return lmr_manual;
+#endif
   int best = -1, best_rank = 0;
   freq_t best_span = 0;
   for (int id = 0; id < SAVEAREA_MAX; id++) {
@@ -526,6 +529,9 @@ void dt_s21_window(int b, int wide, freq_t *lo, freq_t *hi) {
 // need_thru). Of those, the one that shows most of the wider window wlo..whi; when two show the
 // same, one made on this unit, then the narrower one, which is the finer.
 int dt_s21_slot(freq_t lo, freq_t hi, freq_t wlo, freq_t whi, int need_thru) {
+#ifdef DT_LMR
+  if (lmr_covers(get_properties(lmr_manual), lo, hi, need_thru)) return lmr_manual;
+#endif
   int best = -1, best_rank = 0;
   freq_t best_cover = 0, best_span = 0;
   for (int id = 0; id < SAVEAREA_MAX; id++) {
@@ -843,7 +849,7 @@ void dt_tune_reset(void) { dt_tune_slot = -2; }
 // Returns the slot in use, or -1 if no calibration covers f.
 int dt_tune_set(freq_t f) {
   int slot = dt_find_cal_slot(f, f);
-#ifdef DT_DEEPVNA
+#if defined(DT_DEEPVNA) || defined(DT_LMR)
   // Do not retain correction from an unrelated range, or cache a failed load.
   // The Tune UI already identifies raw measurements as NO CAL.
   if (slot >= 0 && (slot != dt_tune_slot || !(cal_status & CALSTAT_APPLY)) &&
@@ -1038,7 +1044,7 @@ int dt_select_band(int b) {
   int slot = dt_find_cal_slot(start, stop);
   if (slot < 0) slot = dt_find_cal_slot(lo, hi);
   DT_LOG("band %d slot %d", b, slot);
-#ifdef DT_DEEPVNA
+#if defined(DT_DEEPVNA) || defined(DT_LMR)
   if (slot >= 0 && load_properties(slot) != 0) slot = -1;
   if (slot >= 0) {
     if (start < cal_frequency0) start = cal_frequency0;

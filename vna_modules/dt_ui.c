@@ -397,6 +397,12 @@ static bool dt_own_cal(void) {
 // Name for a saved slot: preset name if it is one of ours, else "SLOT n". One buffer per slot:
 // the band list keeps the pointer for every row, so a shared one showed every row the last slot.
 static const char *dt_slot_name(int slot) {
+#ifdef DT_LMR
+  if (slot >= SAVEAREA_MAX && slot < LMR_SLOT_COUNT) {
+    const lmr_profile_t *p = lmr_profiles[slot - SAVEAREA_MAX];
+    return p ? p->name : NULL;
+  }
+#endif
   static char name[SAVEAREA_MAX][8];
   if (slot < 0 || slot >= SAVEAREA_MAX) return NULL;
   char *buf = name[slot];
@@ -1141,6 +1147,11 @@ static void dt_build_model(void) {
       M.items[U.sel].value = "press again"; M.items[U.sel].value_warn = 1;
       M.note = dt_cal_warn;
     }
+#ifdef DT_LMR
+    M.items[M.n_items].label = "Cal Profiles";
+    M.items[M.n_items++].value = lmr_manual >= 0 ? dt_slot_name(lmr_manual) : "Auto";
+    if (U.sel == LMR_CAL_ROW) M.note = "Create or recall a named calibration for any frequency range.";
+#endif
     dt_set_keys("MENU", "UP", "DOWN", "START");
 #ifdef DT_CAL_MANAGE
     if (!U.cal_armed && dt_cal_row_slot(U.sel) >= 0) {   // a calibration to remove: CLEAR, twice
@@ -1166,7 +1177,7 @@ static void dt_build_model(void) {
     }
 #endif
     if (U.cal_busy)      dt_set_keys("BACK", "MEASURING", NULL, NULL);
-#ifdef DT_DEEPVNA
+#if defined(DT_DEEPVNA) || defined(DT_LMR)
     else if (U.cal_warn == 6) dt_set_keys("BACK", "MEASURE AGAIN", NULL, NULL);
     else if (U.cal_warn == 7) dt_set_keys("BACK", "REDO OPEN", NULL, NULL);
 #endif
@@ -1179,6 +1190,9 @@ static void dt_build_model(void) {
     M.screen = DT_SCR_CAL_DONE; M.title = "CALIBRATE"; M.cal = 1; M.cal_save_bad = U.cal_save_bad;
 #ifdef DT_S21
     M.cal_thru = (cal_status & CALSTAT_ET) != 0;
+#ifdef DT_LMR
+    if (U.cal_save_bad) M.cal = 0;
+#endif
 #endif
 #ifdef DT_DEEPVNA
     if (U.cal_save_bad) M.cal = dt_cal_state();
@@ -1803,6 +1817,7 @@ void dt_ui_start(void) {
 #ifdef DT_CUSTOM_RANGE
 #ifdef DT_LMR
   lmr_load();
+  lmr_profiles_load();
   lmr_use(DT_BAND_NUM == DT_BAND_CFG_NAMED ? lmr_book.selected : -1);
 #endif
   dt_custom_load();                                // the custom range, if one was kept
@@ -1853,6 +1868,15 @@ static void dt_cal_begin(uint8_t range) {
   U.have = false; U.tune_have = 0; U.cal_save_bad = 0;
 #endif
   U.cal_range = range;
+#ifdef DT_LMR
+  U.have = false; U.tune_have = U.cal_save_bad = U.fl_state = 0;
+  lmr_loaded = -1;
+  if (range >= LMR_NAMED) {
+    lo = L.draft.lo; hi = L.draft.hi;
+    strcpy(dt_cal_name, L.draft.name);
+    strcpy(lmr_pending, L.draft.name);
+  } else
+#endif
   if (range < DT_CAL_PRESETS) {
     lo = dt_cal_ranges[range].lo; hi = dt_cal_ranges[range].hi;
     strcpy(dt_cal_name, dt_cal_ranges[range].name);
@@ -1983,7 +2007,7 @@ static void dt_cal_advance(void) {
   U.cal_done |= 1 << U.cal_step;
   if (U.cal_step < 2) { U.cal_step++; U.dirty = true; return; }
   // All three done: compute and save
-#ifdef DT_DEEPVNA
+#if defined(DT_DEEPVNA) || defined(DT_LMR)
   if (U.cal_done != 7 || !cal_done()) { U.cal_done &= ~(1u << U.cal_step); U.cal_warn = 7; U.dirty = true; return; }
 #else
   cal_done();
@@ -1994,6 +2018,9 @@ static void dt_cal_advance(void) {
 #else
   int slot = U.cal_range < DT_CAL_PRESETS ? dt_cal_ranges[U.cal_range].slot : dt_band_only_slot(cal_frequency0, cal_frequency1);
 #endif
+#ifdef DT_LMR
+  if (U.cal_range >= LMR_NAMED) slot = U.cal_range - LMR_NAMED + SAVEAREA_MAX;
+#endif
   current_props._reserved = 0;               // a new calibration is never "imported"
 #ifdef DT_DEEPVNA
   U.cal_save_bad = caldata_save(slot) != 0 || !dt_osl_saved_matches(slot);
@@ -2002,6 +2029,10 @@ static void dt_cal_advance(void) {
   U.have = false; U.tune_have = 0; dt_sweep_fresh = false;
 #else
   U.cal_save_bad = caldata_save(slot) != 0 || !caldata_verify(slot);
+#endif
+#ifdef DT_LMR
+  if (U.cal_save_bad) cal_status = 0;
+  else { lmr_loaded = slot; lmr_manual = -1; }
 #endif
   if (U.cal_save_bad) DT_LOG("cal save %d did not verify", slot);
 #ifdef DT_CAL_MANAGE
@@ -2117,6 +2148,9 @@ static void dt_cal_start(uint8_t range) {
 // calibrated here, in its own slot, or for This band only the band's own calibration. It is what
 // the row shows in green, and what CLEAR removes.
 static int dt_cal_row_slot(int i) {
+#ifdef DT_LMR
+  if (i == LMR_CAL_ROW) return -1;
+#endif
   freq_t lo, hi;
   int sl;
   if (i < DT_CAL_PRESETS) { lo = dt_cal_ranges[i].lo; hi = dt_cal_ranges[i].hi; sl = dt_cal_ranges[i].slot; }
@@ -2124,6 +2158,9 @@ static int dt_cal_row_slot(int i) {
     if (dt_band < 0) return -1;
     dt_view_range(dt_band, &lo, &hi);
     sl = dt_cal_slot_for(lo, hi);
+#ifdef DT_LMR
+    if (sl >= SAVEAREA_MAX) return -1;  // delete named profiles in their manager
+#endif
   }
   const properties_t *p = sl >= 0 ? get_properties(sl) : NULL;
   return p && (p->_cal_status & CALSTAT_APPLY) && !p->_reserved && p->_cal_frequency0 == lo && p->_cal_frequency1 == hi ? sl : -1;
@@ -2168,7 +2205,7 @@ static void dt_cal_measure(void) {
   U.cal_busy = 1; U.cal_warn = 0;
   dt_render();                                     // show "measuring" first
   last_button = 0;
-#ifdef DT_DEEPVNA
+#if defined(DT_DEEPVNA) || defined(DT_LMR)
   bool ok = cal_collect(dt_cal_type[U.cal_step]);
   U.cal_busy = 0;
   if (!ok) { U.cal_warn = 6; U.dirty = true; return; }
@@ -2510,6 +2547,9 @@ static void dt_s21_open(uint8_t view) {
 // The sweep is put on those points first: cal_collect() starts a new calibration on any other.
 static void dt_thru_arm(void) {
   load_properties(U.thru_slot);
+#ifdef DT_LMR
+  if (U.thru_slot >= SAVEAREA_MAX && dt_slot_name(U.thru_slot)) strcpy(lmr_pending, dt_slot_name(U.thru_slot));
+#endif
   set_sweep_points(cal_sweep_points);
   set_sweep_frequency(ST_START, cal_frequency0);
   set_sweep_frequency(ST_STOP, cal_frequency1);
@@ -2519,6 +2559,9 @@ static void dt_thru_open(uint8_t ret) {
   if (slot < 0) return;
   dt_go(V_CAL_STEP, 0);
   U.thru_slot = (int8_t)slot; U.thru_ret = ret;
+#ifdef DT_LMR
+  U.cal_save_bad = U.fl_state = 0;
+#endif
   dt_thru_arm();
   strcpy(dt_cal_name, dt_slot_name(slot));
   U.cal_step = 3; U.cal_done = 7; U.cal_warn = 0; U.cal_busy = 0;
@@ -2544,7 +2587,13 @@ static void dt_thru_measure(void) {
   U.cal_busy = 1; U.cal_warn = 0;
   dt_render();                                     // show "measuring" first
   last_button = 0;
+#ifdef DT_LMR
+  if (!cal_collect(CAL_THRU)) {
+    U.cal_busy = 0; U.cal_warn = 6; U.dirty = true; return;
+  }
+#else
   cal_collect(CAL_THRU);
+#endif
   U.cal_busy = 0;
   // PORT 2 hears next to nothing: the cable is not on both ports. Judged against the reflection
   // tracking term, which is as large as an OPEN reads on this unit at this frequency, so a weak
@@ -2574,9 +2623,24 @@ static void dt_thru_measure(void) {
   }
 #endif
   if (weak > n / 2) { dt_thru_arm(); U.cal_warn = 6; U.dirty = true; return; }   // not kept
+#ifdef DT_LMR
+  if (!cal_done()) { dt_thru_arm(); U.cal_warn = 6; U.dirty = true; return; }
+#else
   cal_done();
+#endif
   dt_cal_repair();
   U.cal_save_bad = caldata_save(U.thru_slot) != 0 || !caldata_verify(U.thru_slot);
+#ifdef DT_LMR
+  if (U.cal_save_bad) cal_status = 0;
+#endif
+#ifdef DT_LMR
+  if (U.cal_save_bad && U.thru_ret) {
+    U.thru_ret = 0;
+    lmr_cal_list(0);
+    L.error = "THRU save failed. Check the profile before use.";
+    return;
+  }
+#endif
   if (U.cal_save_bad) U.thru_ret = 0;              // flash did not keep it: the end of the steps says so
   dt_thru_leave();
 }
@@ -2779,7 +2843,11 @@ static int dt_list_len(void) {
     case V_GROUPS:    return DT_GROUPS;
 #endif
     case V_BANDS:     return dt_groups[U.group].count;
+#ifdef DT_LMR
+    case V_CAL_SETUP: return LMR_CAL_ROW + 1;
+#else
     case V_CAL_SETUP: return dt_band >= 0 ? DT_CAL_PRESETS + 1 : DT_CAL_PRESETS;
+#endif
     case V_SETTINGS:  return S_COUNT;
     case V_SAVED:     return dt_saved_count();
   }
@@ -2881,6 +2949,9 @@ static void dt_back(void) {
 #else
       if (dt_band >= 0) dt_select_band(dt_band);
       else { int sl = dt_any_cal_slot(); if (sl >= 0) load_properties(sl); }
+#ifdef DT_LMR
+      if (U.cal_range >= LMR_NAMED) { lmr_go(LMR_EDIT, 0); break; }
+#endif
       dt_go(V_CAL_SETUP, U.cal_range);
 #endif
       break;
@@ -3296,6 +3367,7 @@ static void dt_touch_calibrate(void) {
 static void dt_select(void) {
 #ifdef DT_LMR
   if (U.view == V_LMR) { lmr_select(); return; }
+  if (U.view == V_CAL_SETUP && U.sel == LMR_CAL_ROW) { lmr_cal_list(0); return; }
   if (U.view == V_GROUPS && U.sel == LMR_RADIO) { lmr_list(LMR_CUSTOM); return; }
   if (U.view == V_GROUPS && U.sel == LMR_GROUP) { lmr_list(0); return; }
 #endif
@@ -3575,7 +3647,7 @@ static void dt_key(int k) {
     if (U.cal_step == 3) { if (k == 0) dt_thru_skip(); else dt_thru_measure(); break; }   // SKIP, MEASURE
 #endif
     if (k == 0) dt_back();
-#ifdef DT_DEEPVNA
+#if defined(DT_DEEPVNA) || defined(DT_LMR)
     else if (U.cal_warn == 6) dt_cal_measure();
     else if (U.cal_warn == 7) dt_cal_redo_open();
 #endif
@@ -3895,7 +3967,7 @@ static void dt_ui_input(void) {
     if (status & EVT_BUTTON_SINGLE_CLICK) {
       if (btn_wait_release() == EVT_BUTTON_DOWN_LONG) dt_back();
       else if (U.view == V_CHECK) { dt_mode_cycle(1); U.dirty = true; }   // jog push: next MODE (hold or MENU: back)
-#ifdef DT_DEEPVNA
+#if defined(DT_DEEPVNA) || defined(DT_LMR)
       else if (U.view == V_CAL_STEP && U.cal_warn == 7) dt_cal_redo_open();
 #endif
       else if (U.view == V_CAL_STEP && (U.cal_warn == 4 || U.cal_warn == 5)) dt_cal_redo_open();

@@ -230,7 +230,11 @@ static struct { bool enabled; int type; } trace[TRACES_MAX];
 static int ui_mode = UI_NORMAL;
 static uint16_t operation_requested, redraw_request, last_button;
 static systime_t last_button_down_ticks;
+#ifdef DT_LMR
+static uint16_t spi_buffer[SPI_BUFFER_SIZE] __attribute__((aligned(4)));
+#else
 static uint16_t spi_buffer[SPI_BUFFER_SIZE];
+#endif
 
 static uint32_t checksum(const void *p, uint32_t len) {
   const uint32_t *w = (const uint32_t *)p;
@@ -241,6 +245,7 @@ static uint32_t checksum(const void *p, uint32_t len) {
 
 #ifdef DT_LMR
 #include "lmr_store.h"
+#include "lmr_profiles.h"
 #endif
 
 static int config_save(void) {
@@ -328,19 +333,37 @@ static int journal_save(int id) {
 }
 #endif
 static const properties_t *get_properties(int id) {
+#ifdef DT_LMR
+  if (id >= SAVEAREA_MAX && id < LMR_SLOT_COUNT) {
+    const lmr_profile_t *p = lmr_profiles[id - SAVEAREA_MAX];
+    return p ? &p->props : NULL;
+  }
+#endif
   if (id < 0 || id >= SAVEAREA_MAX) return NULL;
 #ifdef DT_DEEPVNA
   if (journal_pending == id) return &CAL_JOURNAL_PTR->props;
 #endif
   const properties_t *p = (const properties_t *)(uintptr_t)SLOT_ADDR(id);
+#ifdef DT_LMR
+  if (!lmr_valid(p)) return NULL;
+#else
   if (p->magic != FV2_MAGIC || p->checksum != checksum(p, offsetof(properties_t, checksum))) return NULL;
+#endif
   return p;
 }
 static bool caldata_verify(int id) { return get_properties(id) != NULL; }
 static int caldata_save(int id) {
+#ifdef DT_LMR
+  if (id < 0 || id >= LMR_SLOT_COUNT) return -1;
+#else
   if (id < 0 || id >= SAVEAREA_MAX) return -1;
+#endif
   current_props.magic = FV2_MAGIC;
   current_props.checksum = checksum(&current_props, offsetof(properties_t, checksum));
+#ifdef DT_LMR
+  if (!lmr_valid(&current_props)) return -1;
+  if (id >= SAVEAREA_MAX) return lmr_save_profile(id, lmr_pending) ? 0 : -1;
+#endif
 #ifdef DT_DEEPVNA
   return journal_save(id);
 #else
@@ -351,9 +374,18 @@ static void caldata_clear(int id) {                 // CLEAR in Calibrate, and a
   if (id >= 0 && id < SAVEAREA_MAX) flash2_erase(SLOT_ADDR(id), 0x2000);
 }
 static int load_properties(int id) {
+#ifdef DT_LMR
+  if (id >= SAVEAREA_MAX && id < LMR_SLOT_COUNT) lmr_scan(id - SAVEAREA_MAX);
+  lmr_loaded = -1;
+  cal_status = 0;
+  dt_sweep_fresh = false;
+#endif
   const properties_t *p = get_properties(id);
   if (!p) return -1;
   current_props = *p;
+#ifdef DT_LMR
+  lmr_loaded = id;
+#endif
   dt_sweep_fresh = false;
   return 0;
 }
@@ -479,7 +511,7 @@ static void set_sweep_frequency(int t, freq_t f) {
 }
 
 // S11m' = S11m - Ed;  S11a = S11m' / (Er + Es S11m')
-#ifdef DT_DEEPVNA
+#if defined(DT_DEEPVNA) || defined(DT_LMR)
 static bool apply_error_term(float d[2], float c[3][2]) {
   float mr = d[0] - c[ETERM_ED][0], mi = d[1] - c[ETERM_ED][1];
   float er = c[ETERM_ER][0] + mr * c[ETERM_ES][0] - mi * c[ETERM_ES][1];
@@ -510,7 +542,11 @@ static bool revd_mirror;
 #endif
 // A calibrated S11 from a measured one, for the screen's sweep and for the USB console's scan alike
 static void apply_cal(float d[2], float c[3][2]) {
+#ifdef DT_LMR
+  if (!apply_error_term(d, c)) { d[0] = d[1] = NAN; return; }
+#else
   apply_error_term(d, c);
+#endif
 #if defined(DT_FV2_REVC) && !defined(DT_F1)
   // Rev.C: the raw reading comes out with its phase mirrored (issue #116: an open stub read
   // inductive, the Smith trace turned the wrong way, Cable Check read 0.00 m). The three
@@ -611,6 +647,18 @@ static bool sweep(bool break_on_operation) {
 #endif
   int n = sweep_points;
   bool apply = (cal_status & CALSTAT_APPLY) != 0;
+#ifdef DT_LMR
+  dt_sweep_fresh = false;
+  if (n < SWEEP_POINTS_MIN || n > SWEEP_POINTS_MAX || frequency0 > frequency1 ||
+      frequency0 < FREQUENCY_MIN || frequency1 > FREQUENCY_MAX) return false;
+  if (apply && ((cal_status & LMR_SOLVED) != LMR_SOLVED || cal_frequency0 >= cal_frequency1 ||
+      cal_sweep_points < SWEEP_POINTS_MIN || cal_sweep_points > SWEEP_POINTS_MAX ||
+      frequency0 < cal_frequency0 || frequency1 > cal_frequency1)) {
+    cal_status &= ~CALSTAT_APPLY;
+    lmr_loaded = -1;
+    return false;
+  }
+#endif
 #ifdef DT_DEEPVNA
   if (apply && (cal_sweep_points < 2 || cal_sweep_points > SWEEP_POINTS_MAX ||
       cal_frequency0 > cal_frequency1 || frequency0 < cal_frequency0 || frequency1 > cal_frequency1)) return false;
@@ -632,7 +680,11 @@ static bool sweep(bool break_on_operation) {
       // as stock 1.0.5 does; each reading retried
       if (!dt_read_retry(rf_measure_s11, &g) || !dt_read_retry(rf_measure_s21, &th)) return false;
 #else
+#ifdef DT_LMR
+      if (!rf_measure_s11_s21(&g, &th, sweep_nsamp) || !isfinite(th.re) || !isfinite(th.im)) return false;
+#else
       rf_measure_s11_s21(&g, &th, sweep_nsamp);
+#endif
 #endif
       if (et) {
         float e[2], t = 0;
@@ -645,7 +697,7 @@ static bool sweep(bool break_on_operation) {
         th.im = -th.im;                     // the V3 reads phase mirrored (apply_cal): the calibrated S21 is turned back too
 #endif
       }
-#ifdef DT_DEEPVNA
+#if defined(DT_DEEPVNA) || defined(DT_LMR)
         if (!isfinite(th.re) || !isfinite(th.im)) return false;
 #endif
       measured[1][i][0] = th.re; measured[1][i][1] = th.im;
@@ -654,7 +706,11 @@ static bool sweep(bool break_on_operation) {
 #ifdef DT_DEEPVNA
     if (!dt_read_retry(rf_measure_s11, &g)) return false;
 #else
+#ifdef DT_LMR
+    if (!rf_measure_s11(&g, sweep_nsamp)) return false;
+#else
     rf_measure_s11(&g, sweep_nsamp);
+#endif
 #endif
     float d[2] = {g.re, g.im};
     if (apply) {
@@ -668,6 +724,9 @@ static bool sweep(bool break_on_operation) {
       apply_cal(d, c);
 #endif
     }
+#ifdef DT_LMR
+    if (!isfinite(d[0]) || !isfinite(d[1])) return false;
+#endif
     measured[0][i][0] = d[0]; measured[0][i][1] = d[1];
     if ((i & 15) == 0) (void)now_ms();
     console_poll();                         // between two readings, never during one
@@ -687,7 +746,7 @@ static void dt_sweep_now(freq_t lo, freq_t hi, uint16_t points) {
   set_sweep_points(points);
   set_sweep_frequency(ST_START, lo);
   set_sweep_frequency(ST_STOP, hi);
-#ifdef DT_DEEPVNA
+#if defined(DT_DEEPVNA) || defined(DT_LMR)
   dt_sweep_fresh = sweep(false);
 #else
   sweep(false);
@@ -725,7 +784,7 @@ static void eterm_calc_er(int sign) {
   cal_status &= ~CALSTAT_SHORT;
   cal_status |= CALSTAT_ER;
 }
-#ifdef DT_DEEPVNA
+#if defined(DT_DEEPVNA) || defined(DT_LMR)
 static bool cal_collect(int type) {
   static const struct { uint16_t set, clr; } how[] = {
     [CAL_LOAD]  = {CALSTAT_LOAD,  (uint16_t)~(CALSTAT_APPLY)},
@@ -801,7 +860,7 @@ static void cal_collect(int type) {
   memcpy(cal_data[type], measured[0], sizeof measured[0]);
 }
 #endif
-#ifdef DT_DEEPVNA
+#if defined(DT_DEEPVNA) || defined(DT_LMR)
 static bool cal_done(void) {
   // All three parts measured, on this grid, and a solution that is finite at every point (SP6VWN's RC1).
   // With PORT 2, the THRU step comes after: then OPEN, SHORT and LOAD were already solved into
