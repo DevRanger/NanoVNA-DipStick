@@ -6,11 +6,10 @@
 #error DT_LMR requires the F V2 Rev.D flash map
 #endif
 #define LMR_NAME 10
-#define LMR_BANDS 16
 #define LMR_MIN_SPAN 10000u
 #define LMR_BASE SLOT_ADDR(SAVEAREA_MAX)
 #define LMR_MAGIC 0x31524d4cu
-#define LMR_VERSION 1
+#define LMR_VERSION 2
 #define LMR_DONE 0x614b564eu
 
 typedef struct {
@@ -18,6 +17,27 @@ typedef struct {
   char name[LMR_NAME + 1];
   uint8_t reserved;
 } lmr_band_t;
+
+#define LMR_CUSTOM 16
+#define LMR_PRESETS 9
+#define LMR_BANDS (LMR_CUSTOM + LMR_PRESETS)
+// Sweep limits in Hz, not a channel or transmit plan.
+static const lmr_band_t lmr_defaults[LMR_PRESETS] = {
+  { 30000000,  50000000,  42000000, "LOW BAND", 0},
+  {150000000, 174000000, 155000000, "VHF", 0},
+  {380000000, 512000000, 450000000, "UHF", 0},
+  {380000000, 400000000, 390000000, "UHF 380", 0},
+  {406000000, 420000000, 413000000, "UHF 406", 0},
+  {450000000, 470000000, 460000000, "UHF 450", 0},
+  {470000000, 512000000, 490000000, "T BAND", 0},
+  {758000000, 805000000, 770000000, "700 MHZ", 0},
+  {806000000, 869000000, 855000000, "800 MHZ", 0},
+};
+
+typedef struct {
+  lmr_band_t band[LMR_CUSTOM];
+  int32_t selected;
+} lmr_v1_t;
 
 typedef struct {
   lmr_band_t band[LMR_BANDS];
@@ -66,7 +86,8 @@ static const lmr_header_t *lmr_read(uint32_t base, uint32_t stride, size_t size,
   for (int i = 0; i < 2; i++) {
     const lmr_header_t *h = (const void *)(uintptr_t)(base + stride * i);
     if (h->magic != LMR_MAGIC || h->done != LMR_DONE) continue;
-    if (h->version != LMR_VERSION || h->key != base || h->size != size) {
+    bool v1 = base == LMR_BASE && h->version == 1 && h->size == sizeof(lmr_v1_t);
+    if (h->key != base || (!v1 && (h->version != LMR_VERSION || h->size != size))) {
       *locked = true;
       return NULL;
     }
@@ -81,7 +102,7 @@ static bool lmr_write(uint32_t base, uint32_t stride, const void *data, size_t s
   bool locked;
   const lmr_header_t *old = lmr_read(base, stride, size, &locked);
   if (locked) return false;
-  if (old && !memcmp(old + 1, data, size)) return true;
+  if (old && old->size == size && !memcmp(old + 1, data, size)) return true;
   uint32_t dst = base + ((uintptr_t)old == base ? stride : 0);
   const lmr_header_t *copy = (const void *)(uintptr_t)dst;
   lmr_header_t h = {LMR_MAGIC, LMR_VERSION, base, old ? old->generation + 1 : 1, size, 0, LMR_DONE};
@@ -99,8 +120,14 @@ static void lmr_load(void) {
   const lmr_header_t *h = lmr_read(LMR_BASE, FLASH2_SECTOR, sizeof lmr_book, &lmr_locked);
   memset(&lmr_book, 0, sizeof lmr_book);
   lmr_book.selected = -1;
-  if (h) lmr_book = *(const lmr_catalog_t *)(h + 1);
-  for (int i = 0; i < LMR_BANDS; i++)
+  if (h && h->version == 1) {
+    const lmr_v1_t *v1 = (const void *)(h + 1);
+    memcpy(lmr_book.band, v1->band, sizeof v1->band);
+    if (v1->selected >= 0 && v1->selected < LMR_CUSTOM) lmr_book.selected = v1->selected;
+  } else if (h) lmr_book = *(const lmr_catalog_t *)(h + 1);
+  for (int i = 0; i < LMR_PRESETS; i++)
+    if (!lmr_band_ok(&lmr_book.band[LMR_CUSTOM + i])) lmr_book.band[LMR_CUSTOM + i] = lmr_defaults[i];
+  for (int i = 0; i < LMR_CUSTOM; i++)
     if (!lmr_band_ok(&lmr_book.band[i])) memset(&lmr_book.band[i], 0, sizeof(lmr_band_t));
   int id = lmr_book.selected;
   if (id < 0 || id >= LMR_BANDS || !lmr_book.band[id].name[0]) lmr_book.selected = -1;
@@ -110,10 +137,11 @@ static bool lmr_store(int id, const lmr_band_t *b, bool use) {
   lmr_catalog_t next = lmr_book;
   if (b) {
     for (int i = 0; i < LMR_BANDS; i++)
-      if (i != id && !strcmp(next.band[i].name, b->name)) return false;
+      if (i != id && (i < LMR_CUSTOM) == (id < LMR_CUSTOM) && !strcmp(next.band[i].name, b->name)) return false;
     next.band[id] = *b;
     if (use) next.selected = id;
   } else {
+    if (id >= LMR_CUSTOM) return false;
     memset(&next.band[id], 0, sizeof(lmr_band_t));
     if (id == next.selected) next.selected = -1;
   }

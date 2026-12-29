@@ -1,7 +1,8 @@
 // F V2 Rev.D named ranges. Included in dt_ui.c. GPL v3 or later.
 #define LMR_PAGE 8
 #define LMR_GROUP (DT_GROUPS + 1)
-#define LMR_GROUP_COUNT (LMR_GROUP + 1)
+#define LMR_RADIO (LMR_GROUP + 1)
+#define LMR_GROUP_COUNT (LMR_RADIO + 1)
 #define LMR_KP 4
 enum { LMR_LIST, LMR_EDIT, LMR_TYPE, LMR_DELETE };
 static struct {
@@ -25,7 +26,8 @@ static void lmr_list(int first) {
 static int lmr_rows(void) {
   if (L.page == LMR_EDIT) return 4;
   if (L.page != LMR_LIST) return 0;
-  int n = LMR_BANDS - L.first;
+  if (L.first == LMR_CUSTOM) return LMR_PRESETS;
+  int n = LMR_CUSTOM - L.first;
   return n < LMR_PAGE ? n : LMR_PAGE;
 }
 
@@ -39,12 +41,12 @@ static char *lmr_mhz(char *s, freq_t f) {
   return p;
 }
 static void lmr_model(void) {
-  static char values[LMR_PAGE][32];
+  static char values[DT_LIST_MAX][32];
   M.screen = DT_SCR_LIST;
   M.n_items = lmr_rows();
   M.title = "CUSTOM BANDS";
   if (L.page == LMR_LIST) {
-    M.title = L.first ? "CUSTOM BANDS  2/2" : "CUSTOM BANDS  1/2";
+    M.title = L.first == LMR_CUSTOM ? "LMR BANDS" : L.first ? "CUSTOM BANDS  2/2" : "CUSTOM BANDS  1/2";
     for (int i = 0; i < M.n_items; i++) {
       const lmr_band_t *b = &lmr_book.band[L.first + i];
       M.items[i].label = b->name[0] ? b->name : "+ New band";
@@ -56,7 +58,10 @@ static void lmr_model(void) {
       }
     }
     M.note = "Ranges in MHz. Open a row to edit it or use it for measurements.";
-    dt_set_keys("BACK", "PAGE", "OPEN", NULL);
+    if (L.first == LMR_CUSTOM) {
+      M.note = "Measurement ranges only. No transmit authority.";
+      dt_set_keys("BACK", "OPEN", NULL, NULL);
+    } else dt_set_keys("BACK", "PAGE", "OPEN", NULL);
   } else if (L.page == LMR_TYPE) {
     M.title = "NAME";
     M.screen = DT_SCR_LMR_NAME;
@@ -79,7 +84,10 @@ static void lmr_model(void) {
       M.items[i + 1].value = f[i] ? values[i] : i == 2 ? "Middle" : "Tap to set";
     }
     M.note = "Tap a row to change it. SAVE stores the band and opens Antenna Check.";
-    if (lmr_book.band[L.id].name[0]) dt_set_keys("BACK", "DELETE", "SAVE", NULL);
+    if (L.id >= LMR_CUSTOM) {
+      M.note = "RESET fills in the original preset. SAVE keeps edits and selects this range.";
+      dt_set_keys("BACK", "RESET", "SAVE", NULL);
+    } else if (lmr_book.band[L.id].name[0]) dt_set_keys("BACK", "DELETE", "SAVE", NULL);
     else dt_set_keys("BACK", "SAVE", NULL, NULL);
   }
   if (L.error) M.note = L.error;
@@ -135,9 +143,9 @@ static void lmr_save(void) {
 static void lmr_key(int k) {
   U.dirty = true;
   if (L.page == LMR_LIST) {
-    if (!k) dt_go(V_GROUPS, LMR_GROUP);
-    if (k == 1) lmr_list(L.first ? 0 : LMR_PAGE);
-    if (k == 2) lmr_select();
+    if (!k) dt_go(V_GROUPS, L.first == LMR_CUSTOM ? LMR_RADIO : LMR_GROUP);
+    else if (k == 1 && L.first != LMR_CUSTOM) lmr_list(L.first ? 0 : LMR_PAGE);
+    else lmr_select();
   } else if (L.page == LMR_TYPE) {
     size_t n = strlen(L.typing);
     if (k == 1 && n) L.typing[n - 1] = 0;
@@ -159,7 +167,8 @@ static void lmr_key(int k) {
     }
   } else {
     if (!k) lmr_list(L.first);
-    if (k == 1 && lmr_book.band[L.id].name[0]) lmr_go(LMR_DELETE, 0);
+    if (k == 1 && L.id >= LMR_CUSTOM) { L.draft = lmr_defaults[L.id - LMR_CUSTOM]; L.error = NULL; }
+    else if (k == 1 && lmr_book.band[L.id].name[0]) lmr_go(LMR_DELETE, 0);
     else if (k) lmr_save();
   }
 }

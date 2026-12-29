@@ -32,3 +32,14 @@ use the selected sweep. Choke Check and Multi-band Scan retain their own
 groups. The legacy Custom range is still separate. Named selections use
 power-on code 30. Saved Results retain the 2.0 Custom code and frequency
 pair so a later rename or deletion cannot relabel a saved result.
+
+## LMR
+
+BANDS > LMR has nine editable measurement ranges in MHz. Low band covers
+30-50, VHF 150-174 and UHF 380-512, with 380-400, 406-420, 450-470 and
+470-512 subsets. The 700 and 800 rows cover 758-805 and 806-869. These
+are measurement presets only. RESET loads the original values into the
+editor. SAVE confirms them. They have separate slots from Custom Bands.
+
+Catalog v2 reads the 16-entry development v1 format in RAM and adds the
+nine defaults. The next explicit save writes v2 to the inactive sector.

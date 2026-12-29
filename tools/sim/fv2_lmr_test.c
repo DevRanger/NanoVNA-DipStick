@@ -59,11 +59,11 @@ static void test_store(void) {
   h->version--; h->crc ^= 1;
   lmr_load();
   assert(lmr_book.band[0].target == 480000000);
-  for (int i = 0; i < LMR_BANDS; i++) {
+  for (int i = 0; i < LMR_CUSTOM; i++) {
     snprintf(b.name, sizeof b.name, "SITE%u", i);
     assert(lmr_store(i, &b, true));
   }
-  for (int i = 0; i < LMR_BANDS; i++) assert(lmr_store(i, NULL, false));
+  for (int i = 0; i < LMR_CUSTOM; i++) assert(lmr_store(i, NULL, false));
   lmr_load();
   assert(lmr_book.selected == -1 && !lmr_book.band[0].name[0]);
   for (unsigned i = 0; i < LMR_BASE - FLASH2_BASE; i++) assert(bank[i] == 255);
@@ -169,6 +169,28 @@ static void test_bands(void) {
   puts("Touch, keypad, rename, reboot, Tune, delete and legacy range passed");
 }
 
+static void test_presets(void) {
+  lmr_v1_t v1 = {.selected = 1};
+  v1.band[1] = (lmr_band_t){151000000, 156000000, 155000000, "OLD"};
+  lmr_header_t hdr = {LMR_MAGIC, 1, LMR_BASE, 1000, sizeof v1, 0, LMR_DONE};
+  hdr.crc = lmr_sum(&hdr, &v1);
+  assert(flash2_erase(LMR_BASE, FLASH2_SECTOR * 2));
+  assert(flash2_write(LMR_BASE, &hdr, sizeof hdr) && flash2_write(LMR_BASE + sizeof hdr, &v1, sizeof v1));
+  lmr_load();
+  assert(lmr_book.selected == 1 && !strcmp(lmr_book.band[1].name, "OLD"));
+  dt_go(V_GROUPS, 0); row(LMR_RADIO);
+  assert(lmr_rows() == 9);
+  snap("lmr.ppm");
+  for (int i = 0; i < LMR_PRESETS; i++) assert(lmr_band_ok(&lmr_book.band[LMR_CUSTOM + i]));
+  row(1);
+  assert(L.draft.lo == 150000000 && L.draft.hi == 174000000);
+  number(1, "151"); dt_key(2); lmr_load();
+  assert(lmr_book.band[LMR_CUSTOM + 1].lo == 151000000 && !strcmp(lmr_book.band[1].name, "OLD"));
+  dt_go(V_GROUPS, 0); row(LMR_RADIO); row(1); dt_key(1); dt_key(2); lmr_load();
+  assert(lmr_book.band[LMR_CUSTOM + 1].lo == 150000000);
+  puts("Catalog v1 migration, editable LMR presets and reset passed");
+}
+
 int main(void) {
   bank = mmap((void *)FLASH2_BASE, FLASH2_SIZE, PROT_READ | PROT_WRITE,
               MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
@@ -176,6 +198,7 @@ int main(void) {
   memset(bank, 255, FLASH2_SIZE);
   test_store();
   test_bands();
+  test_presets();
   puts("F V2 Rev.D LMR ALL PASSED");
   return 0;
 }

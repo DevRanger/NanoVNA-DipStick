@@ -1072,6 +1072,8 @@ static void dt_build_model(void) {
 #ifdef DT_LMR
     M.items[LMR_GROUP].label = "Custom Bands";
     M.items[LMR_GROUP].value = "Named ranges";
+    M.items[LMR_RADIO].label = "LMR";
+    M.items[LMR_RADIO].value = "Low to 800 MHz";
     M.n_items = LMR_GROUP_COUNT;
 #endif
     dt_set_keys(dt_band >= 0 ? "BACK" : "MENU", "UP", "DOWN", "SELECT");
@@ -3294,6 +3296,7 @@ static void dt_touch_calibrate(void) {
 static void dt_select(void) {
 #ifdef DT_LMR
   if (U.view == V_LMR) { lmr_select(); return; }
+  if (U.view == V_GROUPS && U.sel == LMR_RADIO) { lmr_list(LMR_CUSTOM); return; }
   if (U.view == V_GROUPS && U.sel == LMR_GROUP) { lmr_list(0); return; }
 #endif
   switch (U.view) {
