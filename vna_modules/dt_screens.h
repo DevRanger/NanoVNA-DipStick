@@ -308,7 +308,13 @@ int dt_chart_hit(const dt_model_t *m, int x, int y);
 
 // Frequency keypad: 3 x 4 grid of 1-9, ".", 0, backspace
 #define DT_KP_LEN     10
+#ifdef DT_FV2
+#define DT_KP_LOW     "Too low: 50 kHz or more"
+#define DT_KP_MIN     50000                             // 50 kHz on the NanoVNA-F V2 family
+#else
+#define DT_KP_LOW     "Too low: 10 kHz or more"
 #define DT_KP_MIN     10000                             // 10 kHz
+#endif
 #define DT_KP_Y       (DT_SMALL ? 100 : 128)
 #define DT_KP_ROW_H   (DT_SMALL ? 46 : 76)
 // Key under a touch: '0'-'9', '.', '<' (backspace) or 0 for none

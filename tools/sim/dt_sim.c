@@ -644,9 +644,13 @@ static int dt_sim_v2(void) {
   expect_view(V_CAL_DONE, -1);
   expect("saved to slot 3", slot_used[3] && slots[3]._cal_frequency0 == 1000000000U);
 
+  dt_kp_open(); strcpy(U.kp, "10"); keyl("kHz");
+  expect("V2_2 keeps its 10 kHz minimum", U.view == V_TUNE && U.tune_f == 10000);
+  dt_tune_leave();
+
   dt_select_band(5); dt_band = 5;
   dt_go(V_CAL_SETUP, 0); dt_build_model();
-  expect("This band only is the fifth row", M.n_items == 5 && !strcmp(M.items[4].label, "This band only"));
+  expect("This band only is the fifth row", M.n_items == 5 && !strcmp(M.items[DT_CAL_SEL_BAND].label, "This band only"));
   dt_go(V_CAL_SETUP, 4); dt_select();
   attached = PART_OPEN; push(); attached = PART_SHORT; push(); attached = PART_LOAD; push();
   expect("band calibration saved to the last slot", slot_used[SAVEAREA_MAX - 1]);
@@ -1207,8 +1211,24 @@ static int dt_sim_fv2(void) {
   keyl("BACK"); expect_view(V_TUNE, 0); keyl("FREQ");
   strcpy(U.kp, "9000"); keyl("MHz"); dt_build_model();
   expect("too high a frequency: the message does not name the H4", U.view == V_KEYPAD && U.kp_err && !strstr(U.kp_err, "H4"));
-  keyl("BACK");
+  strcpy(U.kp, "20"); keyl("kHz"); dt_build_model();
+  expect("20 kHz is refused with the 50 kHz F V2 minimum", U.view == V_KEYPAD && U.kp_err && strstr(U.kp_err, "50 kHz"));
+  if (U.view == V_KEYPAD) keyl("BACK");
   snap("fv2_about");
+
+  // The F V2 minimum applies to TARGET and Custom range as well as Tune.
+  dt_kp_open_target(); strcpy(U.kp, "20"); keyl("kHz");
+  expect("TARGET refuses 20 kHz", U.view == V_KEYPAD && U.kp_err && strstr(U.kp_err, "50 kHz"));
+  dt_kp_open_custom(0); strcpy(U.kp, "20"); keyl("kHz");
+  expect("Custom range refuses 20 kHz", U.view == V_KEYPAD && U.kp_err && strstr(U.kp_err, "50 kHz"));
+  // 50-60 kHz is valid, but no preset covers it. Both ways into Calibrate should select This band only.
+  dt_kp_open_custom(0); strcpy(U.kp, "50"); keyl("kHz");
+  expect("Custom range accepts 50 kHz", U.view == V_CUSTOM && U.cu_lo == 50000);
+  dt_kp_open_custom(1); strcpy(U.kp, "60"); keyl("kHz"); push();
+  expect("uncovered range selects This band only", U.view == V_CAL_SETUP && U.sel == DT_CAL_PRESETS);
+  dt_open_check(); keyl("CAL");
+  expect("CAL selects This band only too", U.view == V_CAL_SETUP && U.sel == DT_CAL_PRESETS);
+
   dt_select_band(5); dt_band = 5; dt_go(V_MENU, M_CHECK); snap("fv2_menu");
   fv2_callsign();
   pc_mode();

@@ -236,7 +236,7 @@ _Static_assert(SAVEAREA_MAX == 6, "Everything on a port needs a sixth slot");
 #endif
 #ifndef DT_CAL_WIDE
 #define DT_CAL_WIDE    DT_CAL_PRESETS          // every preset is an accurate range
-#define DT_CAL_SEL_BAND 3
+#define DT_CAL_SEL_BAND DT_CAL_PRESETS
 #define DT_CAL_EXACT(range) ((range) == DT_CAL_PRESETS)
 #endif
 
@@ -3087,7 +3087,7 @@ static freq_t dt_kp_value(uint32_t unit) {
 }
 
 #if !defined(DT_V2) || defined(DT_CUSTOM_RANGE)   // the H4, and a port that has the custom range (its number pad uses it)
-// What was typed is under 10 kHz. dt_kp_value() gives 0 for a number too big to hold and for a
+// What was typed is below the minimum. dt_kp_value() gives 0 for a number too big to hold and for a
 // typed zero alike, and the zero used to be called "too high".
 static bool dt_kp_low(freq_t f) {
   if (f) return f < DT_KP_MIN;
@@ -3136,9 +3136,9 @@ static void dt_kp_enter(uint32_t unit) {
     if (!U.kp[0]) { dt_go(V_CUSTOM, row); return; }   // nothing typed: back unchanged
     if (f < DT_KP_MIN || f > FREQUENCY_MAX) {
 #ifdef DT_V2
-      U.kp_err = f && f < DT_KP_MIN ? "Too low: 10 kHz or more" : "Too high for this unit";
+      U.kp_err = f && f < DT_KP_MIN ? DT_KP_LOW : "Too high for this unit";
 #else
-      U.kp_err = dt_kp_low(f) ? "Too low: 10 kHz or more" : DT_KP_TOO_HIGH;
+      U.kp_err = dt_kp_low(f) ? DT_KP_LOW : DT_KP_TOO_HIGH;
 #endif
       U.dirty = true;
       return;
@@ -3155,9 +3155,9 @@ static void dt_kp_enter(uint32_t unit) {
     // The plain V2 ports (DT_V2 without DT_FV2) keep the check their released builds have; the F V2 family and
     // the H4 use dt_kp_low(), which also catches a typed zero
 #if defined(DT_V2) && !defined(DT_FV2)
-    if (f < DT_KP_MIN || f > FREQUENCY_MAX) { U.kp_err = f && f < DT_KP_MIN ? "Too low: 10 kHz or more" : "Too high for this unit"; U.dirty = true; return; }
+    if (f < DT_KP_MIN || f > FREQUENCY_MAX) { U.kp_err = f && f < DT_KP_MIN ? DT_KP_LOW : "Too high for this unit"; U.dirty = true; return; }
 #else
-    if (f < DT_KP_MIN || f > FREQUENCY_MAX) { U.kp_err = dt_kp_low(f) ? "Too low: 10 kHz or more" : DT_KP_TOO_HIGH; U.dirty = true; return; }
+    if (f < DT_KP_MIN || f > FREQUENCY_MAX) { U.kp_err = dt_kp_low(f) ? DT_KP_LOW : DT_KP_TOO_HIGH; U.dirty = true; return; }
 #endif
     if (f < frequency0 || f > frequency1) { dt_goto_freq(f); return; }
 #else
@@ -3170,9 +3170,9 @@ static void dt_kp_enter(uint32_t unit) {
   if (!U.kp[0]) { dt_go(V_TUNE, 0); return; }      // nothing typed: back unchanged
   if (f < DT_KP_MIN || f > FREQUENCY_MAX) {
 #ifdef DT_V2
-    U.kp_err = f && f < DT_KP_MIN ? "Too low: 10 kHz or more" : "Too high for this unit";
+    U.kp_err = f && f < DT_KP_MIN ? DT_KP_LOW : "Too high for this unit";
 #else
-    U.kp_err = dt_kp_low(f) ? "Too low: 10 kHz or more" : DT_KP_TOO_HIGH;
+    U.kp_err = dt_kp_low(f) ? DT_KP_LOW : DT_KP_TOO_HIGH;
 #endif
     U.dirty = true;
     return;
