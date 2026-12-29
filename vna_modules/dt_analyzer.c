@@ -698,7 +698,7 @@ static uint8_t dt_coax_stride;
 static int8_t  dt_coax_slot = -1;
 static uint16_t dt_coax_n;
 
-#ifdef DT_DEEPVNA
+#if defined(DT_DEEPVNA) || defined(DT_LMR)
 static bool dt_coax_sweep(int slot) {                   // false if the calibration or the sweep failed
   if (load_properties(slot) != 0) return false;
   dt_sweep_now(cal_frequency0, cal_frequency1, SWEEP_POINTS_MAX);
@@ -712,7 +712,7 @@ static void dt_coax_sweep(int slot) {
 #endif
 
 #define DT_COAX_VHF_MAX_M (SWEEP_POINTS_MAX >= 201 ? 10.0f : 5.0f)
-#ifdef DT_DEEPVNA
+#if defined(DT_DEEPVNA) || defined(DT_LMR)
 int dt_coaxtest_open(dt_cable_t *c) {
   int sa = dt_cal_slot_for(3000000, 28000000), sb = dt_cal_slot_for(50000000, 200000000);
   c->flags = 0;
@@ -789,7 +789,7 @@ static void dt_g2z(float gr, float gi, float *zr, float *zi) {
   *zi = 50.0f * (gi * dr + nr * gi) / d;
 }
 
-#ifdef DT_DEEPVNA
+#if defined(DT_DEEPVNA) || defined(DT_LMR)
 float dt_coaxtest_z0(dt_cable_t *c) {
   c->flags = 0;
   if (dt_coax_slot < 0) return 0;

@@ -222,6 +222,7 @@ static void test_profiles(void) {
   s21 = (cf_t){0.5f, 0}; dt_key(1);
   assert(U.view == V_CAL_DONE && (cal_status & CALSTAT_ET) && !U.cal_save_bad);
   snap("cal-done.ppm");
+  dt_key(2); assert(U.view == V_GROUPS);
   lmr_profiles_load();
   const properties_t *p = get_properties(SAVEAREA_MAX);
   assert(p && p->_cal_frequency0 == 450000000 && p->_cal_frequency1 == 512000000);
@@ -301,6 +302,17 @@ static void test_auto(void) {
   live(); snap("auto.ppm");
   assert(M.cal == 1 && M.profile && !M.manual && !strcmp(M.profile, "SHOP"));
   assert(M.t_swr > 0.9999f && M.t_swr < 1.0001f);
+  // Interrupted sweep, then a flash failure. Neither may be shown as a saved reading.
+  rf_ok = false; dt_key(4);
+  assert(U.view == V_CHECK && U.save_err == 1 && dt_saved_count() == 0);
+  rf_ok = true; fail_after = 0; dt_key(4);
+  assert(U.view == V_CHECK && U.save_err == 2 && dt_saved_count() == 0);
+  fail_after = -1; s11.re = 0.18f; dt_key(4);
+  assert(U.view == V_SAVED && dt_saved_count() == 1);
+  assert(DT_SAVED_AREA[0].band == DT_SAVED_BAND_CUSTOM && DT_SAVED_AREA[0].swr100 == 150);
+  assert(DT_SAVED_AREA[0].f0 == 470000000 && DT_SAVED_AREA[0].f1 == 490000000);
+  dt_custom_load(); assert(dt_custom_lo == 121000000 && dt_custom_hi == 124000000);
+  dt_open_check(); s11.re = 0.02f; live();
   for (int c = 0; c < DT_CHART_COUNT; c++) {
     dt_chart_open(c); live(); assert(M.cal && M.chart_n > 0 && !strcmp(M.band, "UHF SITE"));
   }
@@ -358,6 +370,26 @@ static void test_auto(void) {
   assert(!dt_cal_ok() && U.view == V_CAL_SETUP && !U.have);
   dt_back(); dt_open_check(); live(); snap("uncal.ppm");
   assert(!M.cal && M.uncal && !M.profile);
+  new_profile(1, "CABLE", "1", "31"); osl(); dt_key(0);
+  rf_ok = false;
+  dt_go(V_CABLE, 0); dt_cable_measure();
+  assert(U.cab_nocal == 2 && !U.cab.flags && !U.cab_busy);
+  dt_cable_t c;
+  assert(dt_coaxtest_open(&c) < 0 && !c.flags);
+  rf_ok = true;
+  dt_open_check();
+  assert(!load_properties(7) && !caldata_save(0));
+  assert(!load_properties(0));
+  lmr_profiles_load(); assert(lmr_loaded == 0 && dt_cal_ok());
+  new_profile(2, "READ", "455", "470"); osl();
+  assert(U.cal_step == 3 && get_properties(8));
+  lmr_header_t *h = (void *)((uintptr_t)lmr_profiles[2] - sizeof(lmr_header_t));
+  h->crc ^= 1;
+  dt_key(0);
+  assert(U.view == V_CAL_DONE && U.cal_save_bad && !dt_cal_ok());
+  dt_build_model(); assert(!M.cal && !M.profile);
+  dt_open_check();
+  puts("Failed readings, Saved Results and cable checks passed");
   puts("450-512 -> 470-490, overlap, reboot, S21 fallback, all charts and legacy validation passed");
 }
 

@@ -43,7 +43,9 @@ static void lmr_scan(int i) {
   lmr_profiles[i] = p && lmr_name(p->name) && lmr_valid(&p->props) ? p : NULL;
 }
 static void lmr_profiles_load(void) {
-  lmr_manual = lmr_loaded = -1;
+  // main may have already restored the 2.0 slot zero before UI startup.
+  lmr_manual = -1;
+  if (lmr_loaded >= SAVEAREA_MAX || !(cal_status & CALSTAT_APPLY)) lmr_loaded = -1;
   for (int i = 0; i < LMR_PROFILES; i++) lmr_scan(i);
 }
 static bool lmr_unique(int i, const char *name) {

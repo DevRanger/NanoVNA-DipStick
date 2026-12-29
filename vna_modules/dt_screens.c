@@ -1986,7 +1986,7 @@ static void build_cable(const dt_model_t *m) {
   const char *msg =
 #if DT_SMALL
       // 2.8": two lines fit above the keys; wrap() drops the rest
-#ifdef DT_DEEPVNA
+#if defined(DT_DEEPVNA) || defined(DT_LMR)
       m->cab_nocal == 2 ? "RF ERROR: measure again." :
 #endif
       m->cab_nocal ? "Calibrate first: Calibrate > HF all bands." :
@@ -1996,7 +1996,7 @@ static void build_cable(const dt_model_t *m) {
       shorted ? "Reads as a short. If the far end is open, look for a fault at this distance." :
       "Loss is one way, through the whole cable.";
 #else
-#ifdef DT_DEEPVNA
+#if defined(DT_DEEPVNA) || defined(DT_LMR)
       m->cab_nocal == 2 ? "RF ERROR: measurement failed. Try again." :
 #endif
       m->cab_nocal ? "Needs a calibration first: Calibrate > HF all bands (and VHF/UHF for short cables and 146 MHz loss)." :

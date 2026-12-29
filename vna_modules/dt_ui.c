@@ -265,7 +265,7 @@ static struct {
   uint8_t view, sel, group;
   uint8_t cal_range;               // 0..2 presets, 3 = this band only
   uint8_t cal_step, cal_done, cal_warn, cal_busy, cal_save_bad;
-#ifdef DT_DEEPVNA
+#if defined(DT_DEEPVNA) || defined(DT_LMR)
   uint8_t save_err;                    // Antenna Check's SAVE failed: 1 no complete reading, 2 flash did not keep it
 #endif
   dt_result_t res;
@@ -506,7 +506,7 @@ bool dt_pc_tick(uint32_t now_ms, int usb_up) {
 
 static void dt_go(uint8_t view, uint8_t sel) {
   if (view != U.view) DT_LOG("view %d -> %d", U.view, view);
-#ifdef DT_DEEPVNA
+#if defined(DT_DEEPVNA) || defined(DT_LMR)
   U.save_err = 0;
 #endif
   if (U.view == V_TUNE && view != V_TUNE && view != V_KEYPAD && view != V_HELP) dt_tune_leave();   // keypad and help stay in Tune Mode
@@ -718,7 +718,7 @@ static int dt_saved_add(void) {
   }
   r->curve_n = pts;
   r->check = dt_saved_sum(r);
-#ifdef DT_DEEPVNA
+#if defined(DT_DEEPVNA) || defined(DT_LMR)
   if (!DT_SAVED_WRITE(spi_buffer)) return -2;
 #else
   DT_SAVED_WRITE(spi_buffer);
@@ -976,7 +976,9 @@ static void dt_build_model(void) {
       strcpy(lbl, "was "); dt_saved_text(lbl + 4, ref);
       M.ref_curve = ref->curve; M.ref_n = ref->curve_n; M.ref_f0 = ref->f0; M.ref_f1 = ref->f1; M.ref_label = lbl;
     }
-#ifdef DT_DEEPVNA
+#ifdef DT_LMR
+    if (U.save_err) M.title = U.save_err == 1 ? "RF SAVE ERROR" : "FLASH ERROR";
+#elif defined(DT_DEEPVNA)
     if (U.save_err) M.title = U.save_err == 1 ? "NOT SAVED: RF ERROR" : "NOT SAVED: FLASH ERROR";
 #endif
     M.f0 = frequency0; M.f1 = frequency1;
@@ -2203,7 +2205,7 @@ static void dt_cal_clear(void) {
 // The SHORT step showed the OPEN was really a LOAD: back to step 1
 static void dt_cal_redo_open(void) {
   U.cal_step = 0; U.cal_done = 0; U.cal_warn = 0;
-#ifdef DT_DEEPVNA
+#if defined(DT_DEEPVNA) || defined(DT_LMR)
   cal_status = 0;
 #endif
   U.dirty = true;
@@ -2268,13 +2270,13 @@ static void dt_cable_measure(void) {
   dt_render();
   dt_cable_t a = {0}, b = {0}, c = {0};
   if (sa >= 0) {
-#ifdef DT_DEEPVNA
+#if defined(DT_DEEPVNA) || defined(DT_LMR)
     if (load_properties(sa) != 0) goto cable_failed;
 #else
     load_properties(sa);
 #endif
     dt_sweep_now(cal_frequency0, cal_frequency1, SWEEP_POINTS_MAX);
-#ifdef DT_DEEPVNA
+#if defined(DT_DEEPVNA) || defined(DT_LMR)
     if (!dt_sweep_fresh) goto cable_failed;
 #endif
     dt_cable_analyze(&a, 3600000, 28000000);
@@ -2282,26 +2284,26 @@ static void dt_cable_measure(void) {
   }
   float len_a = DT_C_MPS * 0.66f * a.delay / 2;
   if (sb >= 0) {
-#ifdef DT_DEEPVNA
+#if defined(DT_DEEPVNA) || defined(DT_LMR)
     if (load_properties(sb) != 0) goto cable_failed;
 #else
     load_properties(sb);
 #endif
     dt_sweep_now(cal_frequency0, cal_frequency1, SWEEP_POINTS_MAX);
-#ifdef DT_DEEPVNA
+#if defined(DT_DEEPVNA) || defined(DT_LMR)
     if (!dt_sweep_fresh) goto cable_failed;
 #endif
     dt_cable_analyze(&b, 50000000, 146000000);
     if (!(b.flags & DT_CABLE_LOADED)) { U.cab_loss_vhf = b.loss_hi; dt_cable_losses(); }
   }
   if (sc >= 0) {                                  // LoRa: loss only (too fine to follow long cables)
-#ifdef DT_DEEPVNA
+#if defined(DT_DEEPVNA) || defined(DT_LMR)
     if (load_properties(sc) != 0) goto cable_failed;
 #else
     load_properties(sc);
 #endif
     dt_sweep_now(cal_frequency0, cal_frequency1, SWEEP_POINTS_MAX);
-#ifdef DT_DEEPVNA
+#if defined(DT_DEEPVNA) || defined(DT_LMR)
     if (!dt_sweep_fresh) goto cable_failed;
 #endif
     dt_cable_analyze(&c, 868000000, 915000000);
@@ -2312,7 +2314,7 @@ static void dt_cable_measure(void) {
   bool a_ok = (a.flags & DT_CABLE_VALID) && !(a.flags & DT_CABLE_ALIAS);
   bool b_ok = (b.flags & DT_CABLE_VALID) && !(b.flags & DT_CABLE_ALIAS);
   U.cab = b_ok && (!a_ok || len_a < 15.0f) ? b : a_ok ? a : (a.flags ? a : b.flags ? b : c);
-#ifdef DT_DEEPVNA
+#if defined(DT_DEEPVNA) || defined(DT_LMR)
   goto cable_finish;
 cable_failed:
   memset(&U.cab, 0, sizeof U.cab);
@@ -2581,6 +2583,14 @@ static void dt_thru_open(uint8_t ret) {
   U.cal_save_bad = U.fl_state = 0;
 #endif
   dt_thru_arm();
+#ifdef DT_LMR
+  if (lmr_loaded != slot) {
+    U.thru_ret = 0;
+    lmr_cal_list(0);
+    L.error = "Could not recall the calibration. Check the profile.";
+    return;
+  }
+#endif
   strcpy(dt_cal_name, dt_slot_name(slot));
   U.cal_step = 3; U.cal_done = 7; U.cal_warn = 0; U.cal_busy = 0;
 }
@@ -2595,7 +2605,11 @@ static void dt_thru_leave(void) {
   dt_s21_open(v);
 }
 static void dt_thru_skip(void) {
+#ifdef DT_LMR
+  if (load_properties(U.thru_slot)) { U.cal_save_bad = 1; U.thru_ret = 0; }
+#else
   load_properties(U.thru_slot);                    // the calibration as it was saved
+#endif
   dt_thru_leave();
 }
 #ifdef DT_DEEPVNA
@@ -2650,8 +2664,6 @@ static void dt_thru_measure(void) {
   U.cal_save_bad = caldata_save(U.thru_slot) != 0 || !caldata_verify(U.thru_slot);
 #ifdef DT_LMR
   if (U.cal_save_bad) cal_status = 0;
-#endif
-#ifdef DT_LMR
   if (U.cal_save_bad && U.thru_ret) {
     U.thru_ret = 0;
     lmr_cal_list(0);
@@ -2929,7 +2941,7 @@ static void dt_cx_short(void) {
   dt_render();
   dt_cable_t c;
   float z = dt_coaxtest_z0(&c);
-#ifdef DT_DEEPVNA
+#if defined(DT_DEEPVNA) || defined(DT_LMR)
   if (!(z > 0) || !isfinite(z)) U.cx_err = DT_CX_NOSHORT;
 #else
   if (z < 0) U.cx_err = DT_CX_NOSHORT;
@@ -3043,6 +3055,7 @@ static void dt_chart_open(int chart) {
 static void dt_open_check(void) {
 #ifdef DT_LMR
   U.have = false;
+  if (dt_band < 0) { dt_go(V_GROUPS, 0); return; }
 #endif
   if (dt_band >= 0) dt_select_band(dt_band);       // reloads the best calibration for the band
   else dt_enter();
@@ -3643,7 +3656,7 @@ static void dt_key(int k) {
 #endif
   switch (U.view) {
   case V_CHECK:                                    // MENU, down, BAND or CLEAR, up, SAVE or CAL
-#ifdef DT_DEEPVNA
+#if defined(DT_DEEPVNA) || defined(DT_LMR)
     if (U.save_err) { U.save_err = 0; U.dirty = true; }   // the next key clears NOT SAVED
 #endif
     if (k == 0) dt_go(V_MENU, M_CHECK);
@@ -3660,7 +3673,7 @@ static void dt_key(int k) {
           if (dt_band_lo(dt_band) >= dt_cal_ranges[i].lo && dt_band_hi(dt_band) <= dt_cal_ranges[i].hi) { sel = i; break; }
         dt_go(V_CAL_SETUP, sel);
       } else {                                      // SAVE, then show it in the list
-#ifdef DT_DEEPVNA
+#if defined(DT_DEEPVNA) || defined(DT_LMR)
         // From one whole sweep taken now: the key cut short the one under way, and measured[]
         // holds its first points over the last sweep's (robiaman's #241: an incomplete sweep
         // must not go into Saved Results). If it does not complete, nothing is saved.

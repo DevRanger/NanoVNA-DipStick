@@ -375,7 +375,10 @@ static void caldata_clear(int id) {                 // CLEAR in Calibrate, and a
 }
 static int load_properties(int id) {
 #ifdef DT_LMR
-  if (id >= SAVEAREA_MAX && id < LMR_SLOT_COUNT) lmr_scan(id - SAVEAREA_MAX);
+  if (id >= SAVEAREA_MAX && id < LMR_SLOT_COUNT) {
+    lmr_scan(id - SAVEAREA_MAX);
+    if (lmr_manual == id && !lmr_profiles[id - SAVEAREA_MAX]) lmr_manual = -1;
+  }
   lmr_loaded = -1;
   cal_status = 0;
   dt_sweep_fresh = false;
@@ -431,7 +434,7 @@ static bool dt_osl_saved_matches(int slot) {
 #endif
 static int dt_import_old_cal(void) { return 0; }    // nothing from another firmware to bring in
 
-#ifdef DT_DEEPVNA
+#if defined(DT_DEEPVNA) || defined(DT_LMR)
 // Saved Results' page. True when flash holds what was written (read back: robiaman's #241 reports a
 // failed save instead of showing a result that is not there)
 static bool dt_results_write(const void *buf) {
