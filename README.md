@@ -26,7 +26,7 @@ installer at nanovna-dipstick.com, are run by their own authors.
 | **NanoVNA-F V3** | Yes. Two V3s have passed it; nobody on the project owns one | [2.0](../../releases/tag/fv3-2.0) | [Read this first](NANOVNA_F_V2/README.md#nanovna-f-v3-experimental-build) |
 | **NanoVNA-F** (the original) or **DeepVNA 101** | Yes, but still experimental | [V0.2](../../releases/tag/f-0.2). In testing for the DeepVNA 101: [V0.5 test 6](../../releases/tag/deepvna-0.5-test6). Three keys and left and right do nothing? [V0.3 test 1](../../releases/tag/f-0.3-test1) | [Read this first](#other-hardware-the-original-nanovna-f-experimental) |
 | **SAA-2N** (NanoVNA V2_2) | Yes, ukbodypilot's port, released here | [2.0](../../releases/tag/saa2n-2.0) | [Read this first](#other-hardware-nanovna-v2_2-saa-2n) |
-| **LiteVNA 64** | Yes. Three units have passed it; nobody on the project owns one | [2.0](../../releases/tag/litevna64-2.0). In testing: [2.1 test 2](../../releases/tag/litevna64-2.1-test2), to 6.3 GHz | [Read this first](../../releases/tag/litevna64-2.0) |
+| **LiteVNA 64** | Yes. Three units have passed it; nobody on the project owns one | [2.0](../../releases/tag/litevna64-2.0). In testing: [2.1 test 3](../../releases/tag/litevna64-2.1-test3), to 6.3 GHz | [Read this first](../../releases/tag/litevna64-2.0) |
 | **NanoVNA-H4 PLUS** | In testing. Two units report the dial and the colors working | [DT-2.01 test 1](../../releases/tag/h4plus-2.01-test1), with the dial working. Not the regular H4 file | [Follow it here](../../issues/223) |
 | Anything else | No | | |
 
@@ -99,7 +99,7 @@ everything works counts as much as a bug report.
 | A NanoVNA-F V2 with a Rev.C or C3 board | [Rev.C 2.0](../../releases/tag/fv2-revc-2.0) is released. Reports are still welcome, with your screen ID | [#187](../../issues/187) |
 | A NanoVNA-F V3 | [2.0](../../releases/tag/fv3-2.0) is released, with the PORT 2 screens. Only LMX-type V3s have reported so far: a MAX-type report is welcome | A [new issue](../../issues/new/choose) |
 | An original NanoVNA-F or a DeepVNA 101 | Run [V0.2](../../releases/tag/f-0.2) and say what works. On a DeepVNA 101, try [V0.5 test 6](../../releases/tag/deepvna-0.5-test6), inksmudge16's port with the PORT 2 screens. Left and right keys dead on a three-key unit? Try [V0.3 test 1](../../releases/tag/f-0.3-test1) and report on [#339](../../issues/339). Colors inverted? Run the [check file](../../releases/tag/f-check-1) | [#52](../../issues/52) |
-| A LiteVNA 64 | [2.0](../../releases/tag/litevna64-2.0) is released, with the PORT 2 screens. Read its warning about going back to the stock firmware first. Reports on Filter Check and Choke Check are welcome. [2.1 test 2](../../releases/tag/litevna64-2.1-test2) adds tuning to 6.3 GHz and four fixes, and needs units to run it | [#25](../../issues/25) |
+| A LiteVNA 64 | [2.0](../../releases/tag/litevna64-2.0) is released, with the PORT 2 screens. Read its warning about going back to the stock firmware first. Reports on Filter Check and Choke Check are welcome. [2.1 test 3](../../releases/tag/litevna64-2.1-test3) adds tuning to 6.3 GHz and thirteen fixes, and needs units to run it | [#25](../../issues/25) |
 | An H4 PLUS | Run [DT-2.01 test 1](../../releases/tag/h4plus-2.01-test1), ceotjoe's work for the dial, and say what works: the dial, colors, touch, the battery reading against a meter, a calibration | [#322](../../pull/322) |
 
 How to report a test, in plain steps: [RELEASING.md](RELEASING.md).
@@ -328,7 +328,7 @@ not a recommendation. To add a project, open an issue with a link to it.
 - **[VNA Mirror](https://vnamirror.com)**. Shows the NanoVNA's screen on your
   computer over USB.
 
-**DipStick on other hardware, and other editions**
+**DipStick on other hardware**
 
 - **SAA-2 and SAA-2N, by juanvelo:**
   [Juanvelo/SAA2-DipStick](https://github.com/Juanvelo/SAA2-DipStick), his own
@@ -339,10 +339,44 @@ not a recommendation. To add a project, open an issue with a link to it.
 - **Original NanoVNA-F, by alvarezschanz-wq:**
   [DipStick-F RF Toolbox](https://github.com/alvarezschanz-wq/NanoVNA-DipStick),
   his own extended edition for the first-generation NanoVNA-F.
-- **Italian edition of Lite, by iv3ote:**
+
+**Other editions**
+
+- **Lite in landscape, by Slushy90:**
+  [Slushy90/NanoVNA-DipStick](https://github.com/Slushy90/NanoVNA-DipStick),
+  DipStick Lite turned on its side for the 2.8" NanoVNA-H, with a few extras
+  and its own browser installer ([issue #233](../../issues/233)).
+- **Lite in Rust, by halbritt:**
+  [halbritt/NanoVNA-DipStick-Rust](https://github.com/halbritt/NanoVNA-DipStick-Rust),
+  DipStick Lite's screens on firmware written in Rust for the 2.8" NanoVNA-H.
+  Source only: you build it yourself.
+
+**DipStick in other languages**
+
+Each is its maker's own build, with its own version numbers.
+
+- **Italian, Lite, by iv3ote:**
   [iv3ote/NanoVNA-DipStick-IT](https://github.com/iv3ote/NanoVNA-DipStick-IT),
   DipStick Lite in Italian with an RLC mode of his own
   ([issue #333](../../issues/333)).
+- **Russian, Lite, by curlysasha:**
+  [curlysasha/NanoVNA-DipStick](https://github.com/curlysasha/NanoVNA-DipStick),
+  DipStick Lite in Russian for the 2.8" NanoVNA-H, with chart zoom and
+  settings for LoRa 868.
+- **Spanish, H4, by mrnoize01:**
+  [mrnoize01/NanoVNA-DipStick](https://github.com/mrnoize01/NanoVNA-DipStick),
+  DipStick in Spanish for the NanoVNA-H4, with extras of its own.
+- **Spanish, Lite, by EA2OY:**
+  [EA2OY/NanoVNA-DipStick](https://github.com/EA2OY/NanoVNA-DipStick),
+  DipStick Lite in Spanish for the 2.8" NanoVNA-H, with filter, multiband and
+  LC screens of its own.
+- **Spanish, Lite, by ea7bw1809:**
+  [ea7bw1809/DipStick-EA](https://github.com/ea7bw1809/DipStick-EA),
+  DipStick Lite in Spanish for the 2.8" NanoVNA-H, with a duplexer mode of its
+  own. It has an English branch too.
+- **Turkish, H4, by karacalibt:**
+  [karacalibt/NanoVNA-DipStick](https://github.com/karacalibt/NanoVNA-DipStick),
+  DipStick in Turkish for the NanoVNA-H4, with extras of its own.
 
 ## Features
 
