@@ -328,7 +328,7 @@ not a recommendation. To add a project, open an issue with a link to it.
 - **[VNA Mirror](https://vnamirror.com)**. Shows the NanoVNA's screen on your
   computer over USB.
 
-**DipStick on other hardware, and other editions**
+**DipStick on other hardware**
 
 - **SAA-2 and SAA-2N, by juanvelo:**
   [Juanvelo/SAA2-DipStick](https://github.com/Juanvelo/SAA2-DipStick), his own
@@ -339,10 +339,44 @@ not a recommendation. To add a project, open an issue with a link to it.
 - **Original NanoVNA-F, by alvarezschanz-wq:**
   [DipStick-F RF Toolbox](https://github.com/alvarezschanz-wq/NanoVNA-DipStick),
   his own extended edition for the first-generation NanoVNA-F.
-- **Italian edition of Lite, by iv3ote:**
+
+**Other editions**
+
+- **Lite in landscape, by Slushy90:**
+  [Slushy90/NanoVNA-DipStick](https://github.com/Slushy90/NanoVNA-DipStick),
+  DipStick Lite turned on its side for the 2.8" NanoVNA-H, with a few extras
+  and its own browser installer ([issue #233](../../issues/233)).
+- **Lite in Rust, by halbritt:**
+  [halbritt/NanoVNA-DipStick-Rust](https://github.com/halbritt/NanoVNA-DipStick-Rust),
+  DipStick Lite's screens on firmware written in Rust for the 2.8" NanoVNA-H.
+  Source only: you build it yourself.
+
+**DipStick in other languages**
+
+Each is its maker's own build, with its own version numbers.
+
+- **Italian, Lite, by iv3ote:**
   [iv3ote/NanoVNA-DipStick-IT](https://github.com/iv3ote/NanoVNA-DipStick-IT),
   DipStick Lite in Italian with an RLC mode of his own
   ([issue #333](../../issues/333)).
+- **Russian, Lite, by curlysasha:**
+  [curlysasha/NanoVNA-DipStick](https://github.com/curlysasha/NanoVNA-DipStick),
+  DipStick Lite in Russian for the 2.8" NanoVNA-H, with chart zoom and
+  settings for LoRa 868.
+- **Spanish, H4, by mrnoize01:**
+  [mrnoize01/NanoVNA-DipStick](https://github.com/mrnoize01/NanoVNA-DipStick),
+  DipStick in Spanish for the NanoVNA-H4, with extras of its own.
+- **Spanish, Lite, by EA2OY:**
+  [EA2OY/NanoVNA-DipStick](https://github.com/EA2OY/NanoVNA-DipStick),
+  DipStick Lite in Spanish for the 2.8" NanoVNA-H, with filter, multiband and
+  LC screens of its own.
+- **Spanish, Lite, by ea7bw1809:**
+  [ea7bw1809/DipStick-EA](https://github.com/ea7bw1809/DipStick-EA),
+  DipStick Lite in Spanish for the 2.8" NanoVNA-H, with a duplexer mode of its
+  own. It has an English branch too.
+- **Turkish, H4, by karacalibt:**
+  [karacalibt/NanoVNA-DipStick](https://github.com/karacalibt/NanoVNA-DipStick),
+  DipStick in Turkish for the NanoVNA-H4, with extras of its own.
 
 ## Features
 
