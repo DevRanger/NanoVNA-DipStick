@@ -223,7 +223,7 @@ static float measured[2][SWEEP_POINTS_MAX][2];
 // (dt_ui_draw) never analyse the previous range's data as the new one's.
 // set_sweep_frequency() and load_properties() always clear it, set_sweep_points() when the count changes.
 static bool dt_sweep_fresh;
-#ifdef DT_DEEPVNA
+#if defined(DT_DEEPVNA) || defined(DT_LMR)
 static bool dt_sweep_cut;   // the last sweep stopped for a key, the knob or touch, not for a failed reading
 #endif
 static struct { bool enabled; int type; } trace[TRACES_MAX];
@@ -641,14 +641,13 @@ static int dt_read_retry(int (*fn)(cf_t *, uint32_t), cf_t *g) {
 #endif
 // One sweep into measured[0]. Returns false if a key or touch cut it short.
 static bool sweep(bool break_on_operation) {
-#ifdef DT_DEEPVNA
+#if defined(DT_DEEPVNA) || defined(DT_LMR)
   dt_sweep_fresh = false;
   dt_sweep_cut = false;
 #endif
   int n = sweep_points;
   bool apply = (cal_status & CALSTAT_APPLY) != 0;
 #ifdef DT_LMR
-  dt_sweep_fresh = false;
   if (n < SWEEP_POINTS_MIN || n > SWEEP_POINTS_MAX || frequency0 > frequency1 ||
       frequency0 < FREQUENCY_MIN || frequency1 > FREQUENCY_MAX) return false;
   if (apply && ((cal_status & LMR_SOLVED) != LMR_SOLVED || cal_frequency0 >= cal_frequency1 ||
@@ -733,7 +732,7 @@ static bool sweep(bool break_on_operation) {
     if (break_on_operation) {
       input_poll();
       if (operation_requested || shell_line_waiting()) {   // a console command waits no longer than a key
-#ifdef DT_DEEPVNA
+#if defined(DT_DEEPVNA) || defined(DT_LMR)
         dt_sweep_cut = true;
 #endif
         return false;
@@ -1241,6 +1240,9 @@ static int sh_measure(uint32_t hz, int mask, float s11[2], float s21[2]) {
       float c[3][2];
       cal_interpolate(hz, c);
       apply_cal(s11, c);
+#ifdef DT_LMR
+      if (!isfinite(s11[0]) || !isfinite(s11[1])) return 0;
+#endif
     }
   }
 #ifdef DT_DEEPVNA
@@ -1502,12 +1504,15 @@ int main(void) {
     bool completed = live ? sweep(true) : false;
 #endif
 #endif
+#ifdef DT_LMR
+    if (!live || shell_paused || dt_pc_active()) dt_sweep_cut = true;
+#endif
     if (completed) dt_sweep_fresh = true;  // before dt_ui_input(), which may change what is swept
     if (!live) chThdSleepMilliseconds(10);
     input_poll();
     dt_ui_input();
     operation_requested = OP_NONE;
-#ifdef DT_DEEPVNA
+#if defined(DT_DEEPVNA) || defined(DT_LMR)
     // A sweep that failed takes the old result off the screen (SP6VWN's RC1); one cut short by the knob,
     // a key or touch keeps it, so turning the knob on a chart moves the marker over the last picture
     // instead of clearing it at every click (V0.5 test 5, #52). A change of range still clears it.

@@ -460,14 +460,32 @@ static int dt_cal_rank(const properties_t *p) {
   return p->_reserved == DT_CAL_STARTER ? 3 : p->_reserved == DT_CAL_IMPORTED ? 2 : p->_reserved == DT_CAL_FROM_SD ? 1 : 0;
 }
 
+#ifdef DT_LMR
+// Search on the requested grid before adding optional display margins.
+// Equal widths prefer a named profile, then the lowest slot of that kind.
+static int lmr_best(freq_t lo, freq_t hi, bool thru) {
+  if (lmr_covers(get_properties(lmr_manual), lo, hi, thru)) return lmr_manual;
+  int best = -1;
+  freq_t width = UINT32_MAX;
+  for (int i = 0; i < LMR_SLOT_COUNT; i++) {
+    int id = (i + SAVEAREA_MAX) % LMR_SLOT_COUNT;
+    const properties_t *p = get_properties(id);
+    if (!lmr_covers(p, lo, hi, thru)) continue;
+    freq_t span = p->_cal_frequency1 - p->_cal_frequency0;
+    if (span < width) { best = id; width = span; }
+  }
+  return best;
+}
+#endif
+
 // The calibration to use for lo..hi. One made on this unit always wins over one that was only
 // brought in: a narrower imported calibration used to beat a fresh HF ALL, and its readings then
 // could not be fixed by calibrating again (issue #95). Within the same origin the narrowest
 // range wins, so "This band only" still beats a whole-range calibration.
 static int dt_find_cal_slot(freq_t lo, freq_t hi) {
 #ifdef DT_LMR
-  if (lmr_covers(get_properties(lmr_manual), lo, hi, false)) return lmr_manual;
-#endif
+  return lmr_best(lo, hi, false);
+#else
   int best = -1, best_rank = 0;
   freq_t best_span = 0;
   for (int id = 0; id < SAVEAREA_MAX; id++) {
@@ -479,6 +497,7 @@ static int dt_find_cal_slot(freq_t lo, freq_t hi) {
     if (best < 0 || rank < best_rank || (rank == best_rank && span < best_span)) { best = id; best_rank = rank; best_span = span; }
   }
   return best;
+#endif
 }
 
 int dt_cal_slot_for(freq_t lo, freq_t hi) { return dt_find_cal_slot(lo, hi); }
@@ -531,7 +550,9 @@ void dt_s21_window(int b, int wide, freq_t *lo, freq_t *hi) {
 int dt_s21_slot(freq_t lo, freq_t hi, freq_t wlo, freq_t whi, int need_thru) {
 #ifdef DT_LMR
   if (lmr_covers(get_properties(lmr_manual), lo, hi, need_thru)) return lmr_manual;
-#endif
+  int full = lmr_best(wlo, whi, need_thru);
+  return full >= 0 ? full : lmr_best(lo, hi, need_thru);
+#else
   int best = -1, best_rank = 0;
   freq_t best_cover = 0, best_span = 0;
   for (int id = 0; id < SAVEAREA_MAX; id++) {
@@ -547,6 +568,7 @@ int dt_s21_slot(freq_t lo, freq_t hi, freq_t wlo, freq_t whi, int need_thru) {
     }
   }
   return best;
+#endif
 }
 
 // Where the curve crosses `level` between point i (at or above it) and point j next to it (below)
@@ -819,6 +841,7 @@ int dt_band_cal_slot(int b) {
 #else
   if (b == DT_BAND_CUSTOM) return dt_custom_hi > dt_custom_lo ? dt_find_cal_slot(dt_custom_lo, dt_custom_hi) : -1;
 #endif
+#ifndef DT_LMR
   // What dt_select_band() loads: a calibration that covers the whole view, half a band each side,
   // before one that covers the band alone. Without this the lists could name another calibration
   // than the one a band is measured with: one made for a custom range can cover a band's own edges
@@ -827,10 +850,15 @@ int dt_band_cal_slot(int b) {
     int slot = dt_find_cal_slot(lo - margin, hi + margin);
     if (slot >= 0) return slot; }
 #endif
+#endif
   return dt_find_cal_slot(dt_band_lo(b), dt_band_hi(b));
 }
 
 int dt_any_cal_slot(void) {
+#ifdef DT_LMR
+  for (int id = SAVEAREA_MAX; id < LMR_SLOT_COUNT; id++)
+    if (get_properties(id)) return id;
+#endif
   for (int id = 0; id < SAVEAREA_MAX; id++) {
     const properties_t *p = get_properties(id);
     if (p && (p->_cal_status & CALSTAT_APPLY)) return id;
@@ -1040,9 +1068,13 @@ int dt_select_band(int b) {
   }
 #endif
   freq_t start = lo - margin, stop = hi + margin;
+#ifdef DT_LMR
+  int slot = dt_find_cal_slot(lo, hi);
+#else
   // Prefer a slot covering the whole view, then one covering at least the band
   int slot = dt_find_cal_slot(start, stop);
   if (slot < 0) slot = dt_find_cal_slot(lo, hi);
+#endif
   DT_LOG("band %d slot %d", b, slot);
 #if defined(DT_DEEPVNA) || defined(DT_LMR)
   if (slot >= 0 && load_properties(slot) != 0) slot = -1;
@@ -1053,6 +1085,9 @@ int dt_select_band(int b) {
 #else
   if (slot >= 0) load_properties(slot);
   else cal_status &= ~CALSTAT_APPLY;                 // a calibration for another range would be wrong here: show NO CAL
+#endif
+#ifdef DT_LMR
+  set_sweep_points(SWEEP_POINTS_MAX);
 #endif
   set_sweep_frequency(ST_START, start);
   set_sweep_frequency(ST_STOP,  stop);

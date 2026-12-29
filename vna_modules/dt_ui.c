@@ -387,6 +387,10 @@ static int dt_slot_state(int slot) {
 }
 // Any calibration made on this unit (not a built-in starter)?
 static bool dt_own_cal(void) {
+#ifdef DT_LMR
+  for (int id = SAVEAREA_MAX; id < LMR_SLOT_COUNT; id++)
+    if (get_properties(id)) return true;
+#endif
   for (int id = 0; id < SAVEAREA_MAX; id++) {
     const properties_t *p = get_properties(id);
     if (p && (p->_cal_status & CALSTAT_APPLY) && p->_reserved != DT_CAL_STARTER) return true;
@@ -1676,6 +1680,16 @@ static void dt_build_model(void) {
     break;
   }
   }
+#ifdef DT_LMR
+  int id = U.view == V_FILTER ? (U.s21_need ? -1 : dt_s21_cal(1)) : lmr_loaded;
+  if (U.view == V_FILTER) M.cal = dt_slot_state(id);
+  if (U.view == V_CHOKE) { id = dt_s21_cal(1); M.cal = dt_slot_state(id); }
+  if (M.cal == 1 && id >= 0 && U.view != V_CABLE) {
+    M.profile = dt_slot_name(id);
+    M.manual = id == lmr_manual;
+    if (!M.profile) M.cal = 0;
+  }
+#endif
 }
 
 //------------------------------------------------------------------------------
@@ -2432,14 +2446,14 @@ static void dt_multi_scan(void) {
     if (slot < 0) { U.multi_state[i] = 2; continue; }
     U.multi_state[i] = 3;
     dt_render();
-#ifdef DT_DEEPVNA
+#if defined(DT_DEEPVNA) || defined(DT_LMR)
     if (slot != loaded && load_properties(slot) != 0) { loaded = -1; U.multi_state[i] = 4; continue; }
     loaded = slot;
 #else
     if (slot != loaded) { load_properties(slot); loaded = slot; }
 #endif
     dt_sweep_now(dt_band_lo(b), dt_band_hi(b), 51);
-#ifdef DT_DEEPVNA
+#if defined(DT_DEEPVNA) || defined(DT_LMR)
     if (!dt_sweep_fresh) { U.multi_state[i] = 4; continue; }
 #endif
     int imin = 0;
@@ -2506,7 +2520,11 @@ static void dt_s21_setup(void) {
   U.s21_need = dt_s21_need();
   U.have = false; U.dirty = true;
   if (U.s21_need) return;
+#ifdef DT_LMR
+  if (load_properties(dt_s21_cal(1))) { U.s21_need = 2; return; }
+#else
   load_properties(dt_s21_cal(1));
+#endif
   dt_s21_window(dt_band, U.s21_wide, &l, &h);
   if (l < cal_frequency0) l = cal_frequency0;
   if (h > cal_frequency1) h = cal_frequency1;
@@ -2672,11 +2690,18 @@ static void dt_filter_measure(void) {
   if (U.s21_need) { U.dirty = true; return; }
   U.fl_busy = 1;
   dt_render();
+#ifdef DT_LMR
+  if (load_properties(dt_s21_cal(1))) { U.s21_need = 2; goto filter_failed; }
+#else
   load_properties(dt_s21_cal(1));
+#endif
   dt_s21_window(dt_band, 1, &wl, &wh);
   if (wl < cal_frequency0) wl = cal_frequency0;
   if (wh > cal_frequency1) wh = cal_frequency1;
   dt_sweep_now(wl, wh, SWEEP_POINTS_MAX);
+#ifdef DT_LMR
+  if (!dt_sweep_fresh) goto filter_failed;
+#endif
   dt_filter_analyze(&U.fl, -200.0f);
   U.fl_loss = dt_s21_band_db(bl, bh);
   for (int k = 0; k < 3; k++) {
@@ -2693,6 +2718,9 @@ static void dt_filter_measure(void) {
     if (zh > zl + 10000) {
       dt_filter_t z;
       dt_sweep_now(zl, zh, SWEEP_POINTS_MAX);
+#ifdef DT_LMR
+      if (!dt_sweep_fresh) goto filter_failed;
+#endif
       dt_filter_analyze(&z, U.fl.peak_db);
       if (z.type == U.fl.type) U.fl = z;
       if (bl >= zl && bh <= zh) U.fl_loss = dt_s21_band_db(bl, bh);
@@ -2704,6 +2732,10 @@ static void dt_filter_measure(void) {
                 U.fl.type == DT_FILT_NOTCH ? bh >= U.fl.f_lo && bl <= U.fl.f_hi :
                                              bl >= U.fl.f_lo && bh <= U.fl.f_hi;
   U.fl_busy = 0; U.fl_state = 1; U.fl_bl = bl; U.fl_bh = bh;
+#ifdef DT_LMR
+filter_failed:
+  if (U.fl_busy) { U.fl_busy = 0; U.fl_state = 0; }
+#endif
   last_button = 0;
   dt_select_band(dt_band);                         // the band again as Antenna Check has it
   U.have = false; U.dirty = true;
@@ -2742,9 +2774,16 @@ static void dt_choke_measure(int step) {
     int g = i >= DT_CHOKE_HF, s = dt_choke_slot(g, 1);
     if (s < 0) continue;                           // that group has no calibration with the THRU step: "-"
     if (i == dt_choke_range(g, &gl, &gh)) {        // a group's first row: its sweep
+#ifdef DT_LMR
+      if (load_properties(s)) continue;
+#else
       load_properties(s);
+#endif
       dt_sweep_now(gl, gh, SWEEP_POINTS_MAX);
     }
+#ifdef DT_LMR
+    if (!dt_sweep_fresh) continue;
+#endif
     freq_t c = dt_band_lo(b) / 2 + dt_band_hi(b) / 2;
     int k = (int)(((uint64_t)(c - gl) * (unsigned)(sweep_points - 1) + (gh - gl) / 2) / (gh - gl));
     float sv[2] = {measured[1][k][0], measured[1][k][1]};
@@ -3002,15 +3041,26 @@ static void dt_chart_open(int chart) {
 }
 
 static void dt_open_check(void) {
+#ifdef DT_LMR
+  U.have = false;
+#endif
   if (dt_band >= 0) dt_select_band(dt_band);       // reloads the best calibration for the band
   else dt_enter();
   dt_go(V_CHECK, 0);
 }
 
 static void dt_open_band(int b) {
+#ifdef DT_LMR
+  U.have = false; U.fl_state = 0;
+  dt_sweep_fresh = false;
+#endif
   U.cmp_seq = 0;
   if (dt_band_cal_slot(b) < 0) {                   // no calibration covers it: calibrate first
+#ifdef DT_LMR
+    dt_select_band(b); // even the uncalibrated view must be on this grid
+#else
     dt_band = b;
+#endif
     int sel = DT_CAL_SEL_BAND;
     for (int i = 0; i < DT_CAL_WIDE; i++)
       if (dt_band_lo(b) >= dt_cal_ranges[i].lo && dt_band_hi(b) <= dt_cal_ranges[i].hi) { sel = i; break; }

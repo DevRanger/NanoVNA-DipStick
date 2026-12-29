@@ -159,6 +159,13 @@ static void status_bar(const dt_model_t *m) {
   // as a blank cell ("ANTENNA CHECK ? | | 20m")
   // right side cells, laid out from the right edge
   int r = DT_W;
+#ifdef DT_LMR
+  int title_end = x + w;
+  int space = DT_W - title_end - (m->z75 ? 50 : 0);
+  if (m->cal >= 0) space -= m->profile ? dt_text_width(&dt_font_small, m->profile) + 28 : 62;
+  if (m->band) space -= dt_text_width(&dt_font_small, m->band) + 12;
+  if (space >= 46)
+#endif
   if (m->battery >= 0) {
     char *e = dt_fmt_uint(buf, m->battery); e[0] = '%'; e[1] = 0;
     w = dt_text_width(&dt_font_small, buf) + 12;
@@ -174,12 +181,24 @@ static void status_bar(const dt_model_t *m) {
   }
   if (m->cal >= 0) {
     const char *s = m->cal == 2 ? "STARTER" : m->cal ? "CAL OK" : "NO CAL";
+#ifdef DT_LMR
+    if (m->cal == 1 && m->profile) {
+      char label[16] = "A ";
+      if (m->manual) label[0] = 'M';
+      strcpy(label + 2, m->profile);
+      s = dt_strdup(label);
+    }
+#endif
     w = dt_text_width(&dt_font_small, s) + 12;
     r -= w;
     dt_text(r + 6, 5, &dt_font_small, m->cal == 1 ? T->text : T->warn, DT_LEFT, s);
     dt_vline(r, 0, h, 1, T->border);
   }
+#ifdef DT_LMR
+  if (m->band && r - dt_text_width(&dt_font_small, m->band) - 12 >= title_end) {
+#else
   if (m->band) {
+#endif
     w = dt_text_width(&dt_font_small, m->band) + 12;
     r -= w;
     dt_text(r + 6, 5, &dt_font_small, T->text, DT_LEFT, m->band);

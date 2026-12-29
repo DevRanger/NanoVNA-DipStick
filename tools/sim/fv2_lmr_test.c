@@ -285,6 +285,82 @@ static void test_profiles(void) {
   puts("Named OSL, THRU, synthetic standards, manual recall, bounds, failed reads, replace and delete passed");
 }
 
+static void live(void) {
+  assert(sweep(false));
+  dt_sweep_fresh = true;
+  dt_ui_draw(REDRAW_PLOT);
+  assert(!dt_gfx_overflow());
+}
+static void test_auto(void) {
+  bands(); row(0); type_name("UHF SITE");
+  number(1, "470"); number(2, "490"); number(3, "480");
+  dt_key(1);
+  assert(U.view == V_CHECK && lmr_loaded == 6 && !strcmp(dt_slot_name(6), "SHOP"));
+  assert(frequency0 == 470000000 && frequency1 == 490000000 && dt_target_freq == 480000000);
+  s11 = (cf_t){0.02f, 0};
+  live(); snap("auto.ppm");
+  assert(M.cal == 1 && M.profile && !M.manual && !strcmp(M.profile, "SHOP"));
+  assert(M.t_swr > 0.9999f && M.t_swr < 1.0001f);
+  for (int c = 0; c < DT_CHART_COUNT; c++) {
+    dt_chart_open(c); live(); assert(M.cal && M.chart_n > 0 && !strcmp(M.band, "UHF SITE"));
+  }
+  dt_back();
+  new_profile(1, "FIELD", "469", "491"); osl(); dt_key(0);
+  memset(&current_props, 0, sizeof current_props);
+  dt_band = -1; U.have = false;
+  config_load(); dt_ui_start();
+  assert(dt_band == DT_BAND_CUSTOM && lmr_loaded == 7 && U.view == V_CHECK);
+  assert(dt_target_freq == 480000000 && cal_frequency0 == 469000000);
+  dt_tune_open(); live();
+  assert(U.tune_cal == 7 && !strcmp(M.profile, "FIELD")); dt_back();
+  profiles(); row(0); dt_key(3); live();
+  assert(lmr_manual == 6 && lmr_loaded == 6 && M.manual);
+  profiles(); dt_key(2); assert(lmr_manual == -1 && lmr_loaded == 7);
+  // An incompatible manual choice is refused. It must not alter the loaded terms.
+  new_profile(2, "OTHER", "800", "870"); osl(); dt_key(0);
+  dt_open_check(); profiles(); row(2); dt_key(3);
+  assert(L.error && lmr_manual < 0 && lmr_loaded == 7);
+  assert(lmr_save_profile(8, NULL));
+  dt_s21_open(V_CHART);
+  assert(!U.s21_need && lmr_loaded == 6 && frequency0 == 470000000 && frequency1 == 490000000);
+  s21 = (cf_t){0.25f, 0};
+  live(); snap("loss.ppm");
+  assert(fabsf(dt_s21_db(20) + 6.0206f) < 0.01f && !strcmp(M.profile, "SHOP"));
+  dt_back(); assert(lmr_loaded == 7);
+  dt_s21_open(V_FILTER);
+  rf_ok = false; dt_filter_measure(); assert(!U.fl_state && !U.fl_busy);
+  rf_ok = true; dt_filter_measure(); snap("filter.ppm");
+  assert(U.fl_state && !strcmp(M.profile, "SHOP") && lmr_loaded == 7);
+  dt_back();
+  assert(dt_cal_slot_for(469000000, 491000000) == 7);
+  assert(dt_cal_slot_for(468999999, 491000000) == 6);
+  assert(dt_cal_slot_for(468999999, 512000001) == -1);
+  assert(dt_cal_slot_for(480000000, 470000000) == -1);
+  assert(dt_s21_slot(470000000, 490000000, 470000000, 490000000, 1) == 6);
+  assert(lmr_save_profile(6, NULL));
+  dt_s21_open(V_CHART); assert(U.s21_need == 1);
+  dt_key(1); assert(U.view == V_CAL_STEP && U.cal_step == 3);
+  s21.re = 0.5f; dt_key(1);
+  assert(U.view == V_CHART && !U.s21_need && lmr_loaded == 7 && !strcmp(dt_slot_name(7), "FIELD"));
+  dt_back();
+  // Native 2.0 slot, including a missing term and damaged checksum.
+  assert(!load_properties(7) && !caldata_save(4));
+  lmr_profiles_load();
+  assert(dt_cal_slot_for(470000000, 490000000) == 7);
+  assert(lmr_save_profile(7, NULL));
+  assert(dt_cal_slot_for(470000000, 490000000) == 4);
+  properties_t *legacy = (void *)SLOT_ADDR(4);
+  legacy->checksum ^= 1; assert(!get_properties(4));
+  legacy->_cal_status &= ~CALSTAT_ES;
+  legacy->checksum = checksum(legacy, offsetof(properties_t, checksum));
+  assert(dt_cal_slot_for(470000000, 490000000) == -1);
+  dt_open_band(DT_BAND_CUSTOM);
+  assert(!dt_cal_ok() && U.view == V_CAL_SETUP && !U.have);
+  dt_back(); dt_open_check(); live(); snap("uncal.ppm");
+  assert(!M.cal && M.uncal && !M.profile);
+  puts("450-512 -> 470-490, overlap, reboot, S21 fallback, all charts and legacy validation passed");
+}
+
 int main(void) {
   bank = mmap((void *)FLASH2_BASE, FLASH2_SIZE, PROT_READ | PROT_WRITE,
               MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
@@ -294,6 +370,7 @@ int main(void) {
   test_bands();
   test_presets();
   test_profiles();
+  test_auto();
   puts("F V2 Rev.D LMR ALL PASSED");
   return 0;
 }

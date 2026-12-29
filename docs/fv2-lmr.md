@@ -64,3 +64,20 @@ committed copy available. This redundancy applies to named storage only.
 The six 2.0 slots stay in place, checked against their original checksum,
 solved flags, frequency grid and finite terms. No write-back is needed.
 No calibration with invalid tracking or missing standards can be recalled.
+
+## Automatic selection
+
+The status bar shows A followed by the automatically selected name, M
+for an explicit selection, or NO CAL. The most specific range that covers
+both endpoints wins. On a tie prefer named profiles, then the first slot.
+A manual preference applies only while compatible. A different band
+can use another profile automatically. A PORT 2 sweep requires THRU.
+For wide PORT 2 plots the requested window is tried first and any fallback
+is clipped to coverage. No edge extrapolation. Tune checks the actual
+frequency on every move. Classic bands can lose some surrounding margin
+when the closest calibration stops at their edges.
+
+Example: measure and save SHOP over 450-512 MHz. Save UHF SITE over
+470-490 MHz with a target of 480 MHz. Expect A SHOP. Add an OSL-only
+469-491 MHz FIELD profile. Expect A FIELD on S11 and A SHOP on Loss /
+Gain if SHOP also has THRU.
