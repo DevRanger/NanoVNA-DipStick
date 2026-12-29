@@ -16,3 +16,19 @@ or damaged copies, and takes the newest intact generation. Unknown committed
 versions lock the pair against writes. If neither copy is valid the list
 starts empty. No boot-time conversion writes to a legacy slot. No changes to
 the bootloader, application boundary, stock settings or update drive.
+
+## Custom Bands
+
+Open Antenna Check, BANDS, Custom Bands. PAGE switches between two pages
+of eight slots. Choose a row, tap Name and type up to ten characters.
+Enter start, stop and an optional target using kHz or MHz. The hardware
+range is 50 kHz to 3 GHz with a minimum span of 10 kHz. A blank target
+defaults to the midpoint. SAVE selects the exact sweep and opens the
+calibration picker when no calibration covers it. Reopen a row to edit,
+rename or delete it. Deletion needs a second tap.
+
+Tune starts at the target. SWR, Smith, R + jX, Loss / Gain and Filter Check
+use the selected sweep. Choke Check and Multi-band Scan retain their own
+groups. The legacy Custom range is still separate. Named selections use
+power-on code 30. Saved Results retain the 2.0 Custom code and frequency
+pair so a later rename or deletion cannot relabel a saved result.
