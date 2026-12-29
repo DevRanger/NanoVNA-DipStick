@@ -954,7 +954,7 @@ static float swr(int i, const float *v) {
 // Z = 50 (1 + G) / (1 - G)
 static void z_of(const float *v, float *r, float *x) {
   float dr = 1 - v[0], di = -v[1], d = dr * dr + di * di;
-#ifdef DT_DEEPVNA
+#if defined(DT_DEEPVNA) || defined(DT_LMR)
   if (!isfinite(d)) { *r = *x = NAN; return; }
   if (d == 0) { *r = INFINITY; *x = 0; return; }        // an ideal OPEN stays infinite, not 0
 #else
@@ -1495,6 +1495,9 @@ int main(void) {
     bool completed = sweep(true);
 #else
     bool live = U.view == V_CHECK || U.view == V_CHART || U.view == V_TUNE;
+#ifdef DT_LMR
+    if (U.view == V_LMR_GRAPH) live = true;
+#endif
 #ifdef DT_FV2_USB
     console_poll();
     if (shell_line_waiting()) { pc_command_seen(); shell_run(); dt_pc_done(now_ms()); }   // a console command runs here and nowhere else

@@ -83,7 +83,18 @@ void lcd_brightness(int p) {}
 void wdt_feed(void) {}
 void delay_ms(uint32_t ms) {}
 void rf_set_freq(uint32_t f) { assert(f >= FREQUENCY_MIN && f <= FREQUENCY_MAX); hz = f; }
-int rf_measure_s11(cf_t *g, uint32_t n) { *g = s11; return rf_ok; }
+static bool network;
+int rf_measure_s11(cf_t *g, uint32_t n) {
+  *g = s11;
+  if (network) {
+    // 60 ohms in series with a reactance that crosses zero at 480 MHz.
+    float x = ((float)hz / 1e6f - 480) * 9;
+    float den = 110 * 110 + x*x;
+    g->re = 0.02f + 0.8f * (1100 + x*x) / den;
+    g->im = -0.8f * 100 * x / den;
+  }
+  return rf_ok;
+}
 int rf_measure_s11_s21(cf_t *g, cf_t *t, uint32_t n) { *g = s11; *t = s21; return rf_ok; }
 void fill(int x, int y, int w, int h, uint16_t c) {
   for (int j = y; j < y + h; j++)
@@ -361,6 +372,56 @@ static void test_auto(void) {
   puts("450-512 -> 470-490, overlap, reboot, S21 fallback, all charts and legacy validation passed");
 }
 
+static void test_graph(void) {
+  new_profile(0, "SHOP", "450", "512"); osl(); dt_key(0);
+  dt_open_check();
+  dt_go(V_ADV, A_ANALYZER); snap("advanced.ppm");
+  tap(60, DT_STATUS_H + A_ANALYZER * DT_MENU_ROW_H + 10);
+  assert(U.view == V_LMR_GRAPH && lmr_loaded == 6);
+  s11 = (cf_t){0.42f, 0}; live();
+  assert(fabsf(M.plot->data[0].swr - 3) < 1e-5f);
+  assert(fabsf(M.plot->data[0].rl - 6.0206f) < 0.001f);
+  assert(fabsf(M.plot->data[0].r - 150) < 0.001f);
+  assert(fabsf(M.plot->data[0].x) < 0.001f);
+  s11 = (cf_t){0.02f, 0}; live();
+  assert(isinf(M.plot->data[0].rl));
+  s11 = (cf_t){0.02f, -0.4f}; revd_mirror = true; live();
+  assert(fabsf(M.plot->data[0].x - 40) < 0.001f);
+  network = true; live();
+  assert(M.plot->data[50].hz == 480000000 && M.cal == 1 && !strcmp(M.profile, "SHOP"));
+  snap("analyzer.ppm");
+  tap(LMR_CX + 6, LMR_CY(1)); assert(lmr_plot.marker[0] == 50);
+  tap(LMR_X, 120); assert(!lmr_plot.marker[0]);
+  dt_select(); tap(LMR_X + LMR_WIDTH, 120);
+  assert(lmr_plot.marker[1] == 100); dt_move(1); assert(lmr_plot.marker[1] == 100);
+  dt_move(-1); assert(lmr_plot.marker[1] == 99);
+  tap(44, 423); assert(!lmr_plot.active);
+  dt_key(1); dt_key(2); dt_key(2); dt_key(2); tap(173, 120);
+  assert(lmr_plot.kind[0] == LMR_RL && lmr_plot.kind[1] == LMR_RX);
+  snap("impedance.ppm");
+  for (int i = 0; i < LMR_TRACES; i++) {
+    dt_key(1);
+    for (int j = 0; j < LMR_TRACES; j++) {
+      dt_key(2); dt_render(); assert(!dt_gfx_overflow());
+    }
+  }
+  dt_key(4);
+  assert(U.view == V_LMR_RANGE);
+  number(0, "495"); dt_key(1);
+  assert(U.view == V_LMR_RANGE && lmr_range_error);
+  number(0, "0.05"); number(1, "3000"); dt_key(1);
+  assert(U.view == V_LMR_GRAPH && !dt_cal_ok() && !U.have);
+  network = false; live();
+  assert(!M.cal && !M.profile && M.plot->data[0].hz == 50000 && M.plot->data[100].hz == 3000000000u);
+  s11 = (cf_t){1, 0}; live();
+  assert(isinf(M.plot->data[0].swr) && isinf(M.plot->data[0].r) && !M.plot->data[0].rl);
+  s11.re = -1; live();
+  assert(!M.plot->data[0].r && !M.plot->data[0].x && !M.plot->data[0].rl);
+  dt_key(0);
+  assert(U.view == V_ADV && dt_band == DT_BAND_CUSTOM && frequency0 == 470000000 && frequency1 == 490000000);
+  puts("Analyzer full range, trace combinations, both markers, corrected phase, SWR, RL and impedance passed");
+}
+
 int main(void) {
   bank = mmap((void *)FLASH2_BASE, FLASH2_SIZE, PROT_READ | PROT_WRITE,
               MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
@@ -371,6 +432,7 @@ int main(void) {
   test_presets();
   test_profiles();
   test_auto();
+  test_graph();
   puts("F V2 Rev.D LMR ALL PASSED");
   return 0;
 }

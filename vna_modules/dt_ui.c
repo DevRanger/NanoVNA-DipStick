@@ -51,7 +51,7 @@ enum { V_MENU, V_CHECK, V_MULTI, V_GROUPS, V_BANDS, V_CAL_SETUP, V_CAL_STEP, V_C
        V_CUSTOM,     // V_CUSTOM: BANDS > Custom range (only with DT_CUSTOM_RANGE)
        V_FILTER, V_CHOKE,   // Filter Check and Choke Check on PORT 2 (only with DT_S21)
 #ifdef DT_LMR
-       V_LMR,
+       V_LMR, V_LMR_GRAPH, V_LMR_RANGE,
 #endif
        V_PC };       // V_PC: a program on the computer is using the unit (the F V2 USB console)
 
@@ -86,7 +86,11 @@ static const struct { const char *name; freq_t f; } dt_loss_tbl[] = {
 // level down, under Advanced, so new ones never crowd the first screen.
 enum { M_CHECK, M_MULTI, M_TUNE, M_SWR, M_CABLE, M_SAVED, M_CAL, M_ADV, M_SETTINGS, M_COUNT };
 #ifdef DT_S21
-enum { A_SMITH, A_RX, A_COAXT, A_LOSS, A_FILTER, A_CHOKE, A_COUNT };   // the last three measure through PORT 2
+enum { A_SMITH, A_RX, A_COAXT, A_LOSS, A_FILTER, A_CHOKE,
+#ifdef DT_LMR
+       A_ANALYZER,
+#endif
+       A_COUNT };
 _Static_assert(DTM_FILT_NOSIG == DT_FILT_NOSIG && DTM_FILT_NOTCH == DT_FILT_NOTCH, "dt_screens.h has the filter types of nanovna.h");
 #else
 enum { A_SMITH, A_RX, A_COAXT, A_COUNT };   // the SWR Chart is on the main menu: an SWR curve is a beginner's view too
@@ -761,6 +765,9 @@ static const char *const dt_adv_notes[] = {
   "Loss or gain through whatever joins PORT 1 to PORT 2, across the band or wide. Needs the THRU step.",
   "Connect a filter between PORT 1 and PORT 2: what it passes, how much it loses and what it blocks.",
   "A common-mode choke between the two ports: how much it blocks on every band, 160m to 2m.",
+#ifdef DT_LMR
+  "Two live traces. TR 1 and TR 2 change the plots. Tap to place either marker. RANGE sets the sweep.",
+#endif
 #endif
 };
 _Static_assert(sizeof dt_adv_notes / sizeof dt_adv_notes[0] == A_COUNT, "one note per Advanced entry");
@@ -881,6 +888,7 @@ static void __attribute__((noinline)) dt_res_find(int k) {
 #endif
 #ifdef DT_LMR
 #include "../NANOVNA_F_V2/lmr_ui.h"
+#include "../NANOVNA_F_V2/lmr_analyzer.h"
 #endif
 static void dt_build_model(void) {
   memset(&M, 0, sizeof M);
@@ -894,6 +902,10 @@ static void dt_build_model(void) {
   if (U.view == V_LMR) { lmr_model(); return; }
 #endif
   switch (U.view) {
+#ifdef DT_LMR
+  case V_LMR_GRAPH:
+  case V_LMR_RANGE: lmr_plot_model(); break;
+#endif
   case V_HELP:
     M.screen = DT_SCR_HELP; M.title = "HELP";
     M.note = dt_help_text(U.help_from);
@@ -941,7 +953,11 @@ static void dt_build_model(void) {
   }
   case V_ADV: {
 #ifdef DT_S21
-    static const char *const labels[A_COUNT] = {"Smith Chart", "R + jX Chart", "Coax Test", "Loss / Gain", "Filter Check", "Choke Check"};
+    static const char *const labels[A_COUNT] = {"Smith Chart", "R + jX Chart", "Coax Test", "Loss / Gain", "Filter Check", "Choke Check",
+#ifdef DT_LMR
+      "Analyzer",
+#endif
+    };
     M.items[A_LOSS].value = M.items[A_FILTER].value = M.items[A_CHOKE].value = "PORT 2";
 #else
     static const char *const labels[A_COUNT] = {"Smith Chart", "R + jX Chart", "Coax Test"};
@@ -1615,7 +1631,8 @@ static void dt_build_model(void) {
     if (U.kp_target >= 2) {                        // Custom range: its start or its end
       M.title = U.kp_target == 2 ? "ENTER START" : "ENTER END";
 #ifdef DT_LMR
-      if (U.kp_target > LMR_KP) M.title = U.kp_target == LMR_KP + 1 ? "ENTER START" : U.kp_target == LMR_KP + 2 ? "ENTER STOP" : "ENTER TARGET";
+      if (U.kp_target >= LMR_AXIS) M.title = U.kp_target == LMR_AXIS ? "ENTER START" : "ENTER STOP";
+      else if (U.kp_target > LMR_KP) M.title = U.kp_target == LMR_KP + 1 ? "ENTER START" : U.kp_target == LMR_KP + 2 ? "ENTER STOP" : "ENTER TARGET";
 #endif
       dt_set_keys("BACK", "kHz", "MHz", NULL);
     }
@@ -1755,6 +1772,10 @@ bool dt_ui_draw(uint16_t redraw) {
     U.dirty = true;
   } else if (redraw & REDRAW_PLOT) {     // a sweep of what is on screen finished
     dt_sweep_fresh = false;
+#ifdef DT_LMR
+    if (U.view == V_LMR_GRAPH) { lmr_plot_update(); U.dirty = true; }
+    else
+#endif
     dt_analyze(&U.res);
     U.have = true;
     if (U.view == V_CHECK || U.view == V_CHART) U.dirty = true;
@@ -2872,6 +2893,7 @@ static int dt_list_len(void) {
 #endif
 #ifdef DT_CUSTOM_RANGE
 #ifdef DT_LMR
+    case V_LMR_RANGE: return 2;
     case V_LMR:       return lmr_rows();
     case V_GROUPS:    return LMR_GROUP_COUNT;
 #else
@@ -2963,6 +2985,8 @@ static void dt_cal_cancel(void) {
 static void dt_open_check(void);
 static void dt_back(void) {
 #ifdef DT_LMR
+  if (U.view == V_LMR_GRAPH || U.view == V_LMR_RANGE) { lmr_plot_key(0); return; }
+  if (U.view == V_KEYPAD && U.kp_target >= LMR_AXIS) { dt_go(V_LMR_RANGE, U.kp_target - LMR_AXIS); return; }
   if (U.view == V_LMR) { lmr_key(0); return; }
   if (U.view == V_KEYPAD && U.kp_target > LMR_KP) { lmr_go(LMR_EDIT, U.kp_target - LMR_KP); return; }
 #endif
@@ -3316,6 +3340,7 @@ static void dt_goto_freq(freq_t f) {
 static void dt_kp_enter(uint32_t unit) {
   freq_t f = dt_kp_value(unit);
 #ifdef DT_LMR
+  if (U.kp_target >= LMR_AXIS) { lmr_axis_number(f); return; }
   if (U.kp_target > LMR_KP) { lmr_number(f); return; }
 #endif
 #ifdef DT_CUSTOM_RANGE
@@ -3416,6 +3441,12 @@ static void dt_touch_calibrate(void) {
 
 static void dt_select(void) {
 #ifdef DT_LMR
+  if (U.view == V_ADV && U.sel == A_ANALYZER) { lmr_plot_open(); return; }
+  if (U.view == V_LMR_GRAPH) { lmr_plot_key(3); return; }
+  if (U.view == V_LMR_RANGE) {
+    U.kp_target = LMR_AXIS + U.sel;
+    U.kp[0] = 0; U.kp_err = NULL; dt_go(V_KEYPAD, 0); return;
+  }
   if (U.view == V_LMR) { lmr_select(); return; }
   if (U.view == V_CAL_SETUP && U.sel == LMR_CAL_ROW) { lmr_cal_list(0); return; }
   if (U.view == V_GROUPS && U.sel == LMR_RADIO) { lmr_list(LMR_CUSTOM); return; }
@@ -3572,6 +3603,7 @@ static bool dt_jog_sets_value(void) {
 
 static void dt_move(int dir) {
 #ifdef DT_LMR
+  if (U.view == V_LMR_GRAPH) { lmr_marker(lmr_plot.marker[lmr_plot.active] + dir); return; }
   if (U.view == V_LMR && L.page == LMR_TYPE) {
     int n = sizeof DT_LMR_CHARS - 1;
     U.sel = (U.sel + n + dir) % n; U.dirty = true; return;
@@ -3639,6 +3671,7 @@ static void dt_move(int dir) {
 // Soft key k pressed on the current view
 static void dt_key(int k) {
 #ifdef DT_LMR
+  if (U.view == V_LMR_GRAPH || U.view == V_LMR_RANGE) { lmr_plot_key(k); return; }
   if (U.view == V_LMR) { lmr_key(k); return; }
 #endif
   switch (U.view) {
@@ -3881,6 +3914,7 @@ static void dt_touch(int lx, int ly) {
   int x, y;
   dt_touch_to_portrait(lx, ly, &x, &y);
 #ifdef DT_LMR
+  if (U.view == V_LMR_GRAPH && y >= DT_STATUS_H && y < DT_KEYS_Y) { lmr_plot_touch(x, y); return; }
   if (U.view == V_LMR && L.page == LMR_TYPE && y >= DT_LMR_TOP && y < DT_KEYS_Y) {
     int i = (y - DT_LMR_TOP) / DT_LMR_ROW * DT_LMR_COLS + x * DT_LMR_COLS / DT_W;
     if (i >= 0 && i < (int)sizeof DT_LMR_CHARS - 1) { U.sel = i; lmr_select(); }

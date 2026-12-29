@@ -70,7 +70,7 @@ enum {
   DT_SCR_COAXT,        // Coax Test: length, open, short, Z0 and VF
   DT_SCR_FILTER,       // Filter Check: what the filter between the ports passes and blocks (DT_S21)
 #ifdef DT_LMR
-  DT_SCR_LMR_NAME,
+  DT_SCR_LMR_NAME, DT_SCR_LMR_GRAPH,
 #define DT_LMR_CHARS "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 -./+#"
 #define DT_LMR_TOP 76
 #define DT_LMR_ROW 52
@@ -115,6 +115,25 @@ extern uint8_t dt_help_clipped;      // set by the last help page drawn if any o
 
 #define DT_CURVE_MAX  64
 #define DT_CHART_MAX  101
+#ifdef DT_LMR
+#define LMR_TOP 55
+#define LMR_HEIGHT 176
+#define LMR_X 38
+#define LMR_WIDTH 270
+#define LMR_RADIUS 65
+#define LMR_CX (DT_W / 2)
+#define LMR_CY(t) (LMR_TOP + (t) * LMR_HEIGHT + 99)
+enum { LMR_SWR, LMR_RL, LMR_RX, LMR_SMITH, LMR_TRACES };
+typedef struct { uint32_t hz; float re, im, r, x, swr, rl; } dt_lmr_sample_t;
+typedef struct {
+  uint8_t kind[2], marker[2], active;
+  dt_lmr_sample_t data[DT_CHART_MAX];
+} dt_lmr_plot_t;
+static inline float lmr_smith_scale(const dt_lmr_sample_t *v) {
+  float mag = v->re*v->re + v->im*v->im;
+  return mag > 1 ? LMR_RADIUS / __builtin_sqrtf(mag) : LMR_RADIUS;
+}
+#endif
 #define DT_RES_MAX    4             // resonances marked on a chart (DT_RES_MARK)
 #define DT_RES_DEAD   0.02f         // |gamma imag| that counts as neither sign: about 2 ohm of X at 50 ohm
 
@@ -132,6 +151,7 @@ typedef struct {
   const char *title;           // e.g. "ANTENNA CHECK"
   const char *band;            // e.g. "20m" or NULL
 #ifdef DT_LMR
+  const dt_lmr_plot_t *plot;
   const char *profile;
   uint8_t manual;
 #endif

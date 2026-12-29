@@ -81,3 +81,19 @@ Example: measure and save SHOP over 450-512 MHz. Save UHF SITE over
 470-490 MHz with a target of 480 MHz. Expect A SHOP. Add an OSL-only
 469-491 MHz FIELD profile. Expect A FIELD on S11 and A SHOP on Loss /
 Gain if SHOP also has THRU.
+
+## Analyzer
+
+Choose Advanced > Analyzer. TR 1 and TR 2 each cycle through SWR, return
+loss in dB, R + jX in ohms and Smith. Both plots use the same live S11
+sweep. The selected 50 or 75 ohm reference applies to SWR, return loss and
+Smith. Calibration still uses a 50 ohm LOAD. The plots show 101 positions
+from 201 samples. SWR uses a 1 to 5 scale, return loss 0 to 40 dB and R
+and X -150 to +150 ohms. Curves clip at the border. Read the selected
+marker value in the header. Very high SWR follows the classic HI limit.
+
+Tap A / B or press the center key to select a marker. Tap a trace to
+position it, or use the arrow keys to move one displayed point. Smith
+uses the closest plotted point. RANGE edits a temporary sweep. Check
+for NO CAL after APPLY. BACK restores the selected band. The normal
+Antenna Check and single charts are still on their original menus.

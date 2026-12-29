@@ -52,7 +52,7 @@ char *dt_fmt_uint(char *p, uint32_t v) {
 }
 
 char *dt_fmt_fixed(char *p, float v, int decimals) {
-#ifdef DT_DEEPVNA
+#if defined(DT_DEEPVNA) || defined(DT_LMR)
   if (isnan(v)) { memcpy(p, "--", 3); return p + 2; }
   if (isinf(v)) { if (v < 0) *p++ = '-'; memcpy(p, "INF", 4); return p + 3; }
 #endif
@@ -2208,6 +2208,7 @@ static void build_coaxt(const dt_model_t *m) {
 
 //------------------------------------------------------------------------------
 #ifdef DT_LMR
+#include "../NANOVNA_F_V2/lmr_plot.h"
 static void build_lmr_name(const dt_model_t *m) {
   dt_text(16, 34, &dt_font_body, T->text, DT_LEFT, m->note[0] ? m->note : "Tap letters");
   dt_text(DT_W - 12, 36, &dt_font_small, T->muted, DT_RIGHT, "10 max");
@@ -2229,6 +2230,7 @@ void dt_screen_build(const dt_model_t *m) {
     case DT_SCR_MENU:     status_bar(m); build_list(m, DT_MENU_ROW_H); build_owner(m); soft_keys(m); break;
 #endif
 #ifdef DT_LMR
+    case DT_SCR_LMR_GRAPH: status_bar(m); build_lmr_graph(m); soft_keys(m); break;
     case DT_SCR_LMR_NAME: status_bar(m); build_lmr_name(m); soft_keys(m); break;
 #endif
     case DT_SCR_LIST:     status_bar(m); build_list(m, DT_LIST_ROW_H); soft_keys(m); break;
